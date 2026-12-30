@@ -1,0 +1,294 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SDD workflow: reference</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M8 4v24M8 10h16v14' fill='none' stroke='%23a34700' stroke-width='3'/%3E%3C/svg%3E">
+<style>
+:root{color-scheme:light;--bg:#f2f6fa;--surface:#fff;--border:#d6e0ea;--border-bright:#818f9e;--text:#0f1a26;--text-dim:#4d6074;--accent:#a34700;--ok:#1c7443;--warn:#776300;--risk:#b0341e;--info:#145f99;--lift:rgb(18 22 20 / .12)}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0d1520;--surface:#132031;--border:#22324a;--border-bright:#596b87;--text:#e3ecf5;--text-dim:#92a6bb;--accent:#ffb547;--ok:#6fd3a0;--warn:#e8d36a;--risk:#ff7b6b;--info:#7cc0f0;--lift:rgb(0 0 0 / .45)}}
+*{box-sizing:border-box}html{font-size:17px}body{margin:0;background:var(--bg);color:var(--text);font-family:'IBM Plex Sans','Segoe UI',sans-serif;line-height:1.5}main{max-width:1900px;margin:auto;padding:2rem 1.5rem}h1{font-size:clamp(2.25rem,4vw,4rem);line-height:1.08;letter-spacing:-.03em;margin:0 0 1rem;font-weight:600}p{margin:.5rem 0 1rem;max-width:100ch}a{color:var(--text)}a:focus-visible{outline:3px solid var(--accent);outline-offset:3px}.legend{display:flex;flex-wrap:wrap;gap:.75rem 1.5rem;font:1rem 'IBM Plex Mono',Consolas,monospace;margin:1.5rem 0}.key-stop{border:2px solid var(--text);padding:0 .5rem}.key-record{border:1px dashed var(--info);padding:0 .5rem;color:var(--info)}.key-loop{color:var(--risk)}figure{margin:1.5rem 0;min-width:0}.frame{border:1px solid var(--border);border-radius:4px;overflow:auto;background:var(--surface)}svg{display:block;width:1840px;max-width:none;font:18px 'IBM Plex Sans','Segoe UI',sans-serif}.lane{fill:var(--bg);stroke:var(--border);stroke-width:1}.lanehead{fill:var(--text);font-size:22px;font-weight:600}.section{fill:var(--surface)}.section-title{fill:var(--text);font-size:26px;font-weight:600}.section-sub{fill:var(--text-dim);font-size:18px}.box{fill:var(--surface);stroke:var(--border-bright);stroke-width:1.75;filter:drop-shadow(0 2px 2px var(--lift))}.checkpoint .box{stroke:var(--text);stroke-width:3}.record .box{stroke:var(--info);stroke-dasharray:6 4}.title{fill:var(--text);font-size:21px;font-weight:600}.body{fill:var(--text);font-size:18px}.ref{fill:var(--text-dim);font:16px 'IBM Plex Mono',Consolas,monospace}.edge{fill:none;stroke:var(--text-dim);stroke-width:1.75;marker-end:url(#arrow)}.dataedge{stroke:var(--info);stroke-dasharray:6 4}.loop{stroke:var(--risk);stroke-width:2}.edgeword{fill:var(--text-dim);font:16px 'IBM Plex Mono',Consolas,monospace;paint-order:stroke;stroke:var(--bg);stroke-width:7;stroke-linejoin:round}.loopword{fill:var(--risk)}figcaption,.sources{font-size:1rem;color:var(--text-dim)}figcaption{margin-top:.75rem}.sources{border-top:1px solid var(--border);padding-top:1rem;overflow-wrap:anywhere}.sources p{max-width:110ch}@media print{.frame{overflow:visible}main{max-width:none}.box{filter:none}}
+</style>
+</head>
+<body><main>
+<h1>SDD workflow: reference</h1>
+<p>Detailed reference for the SDD skills; see <a href="sdd-overview.html">sdd-overview.html</a> for the one-lane summary.</p>
+<div class="legend"><span>Solid → control flow</span><span class="key-stop">Checkpoint: stop for user</span><span class="key-record">Backlog record / dashed write</span><span class="key-loop">Red return → rework</span></div>
+<figure><div class="frame"><svg id="workflow" width="1840" height="9000" viewBox="0 0 1840 9000" role="img" aria-label="Detailed SDD workflow with plan approval, execution shapes, implementation, independent validation, task integration, feature validation and bounded rework"></svg></div><figcaption>Fig. 1. Follow the approved execution shape. Every checkpoint stops for the user; validation reports do not authorise integration actions.</figcaption></figure>
+<div class="sources">
+<p>Sources: <code>sdd/SKILL.md</code>, <code>sdd-plan/SKILL.md</code>, <code>sdd-decompose/SKILL.md</code>, <code>sdd-implement/SKILL.md</code>, <code>sdd-validate/SKILL.md</code> and <code>sdd-branching/SKILL.md</code>, in the skill folders next to <code>sdd</code>. Routing is generated into the skills from <code>references/decisions.yaml</code> in <code>sdd</code>. Source tags identify the controlling skill and section or steps.</p>
+<p>Reading: the centre lane is the default subtasks route; the single-task and Todos bypasses are explicit. Side boxes are conditions, alternatives or records, not extra phases. Red loop arrows stay on the task’s branch; problems in a Done subtask become new fix subtasks. Scroll sideways at smaller viewport widths; diagram text stays at its readable size.</p>
+</div>
+</main>
+<script>
+'use strict';
+const NS='http://www.w3.org/2000/svg',svg=document.getElementById('workflow');
+function el(tag,attrs={},value){const e=document.createElementNS(NS,tag);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,v);if(value!==undefined)e.textContent=value;return e;}
+function text(g,x,y,value,cls){const t=el('text',{x,y,class:cls},value);g.append(t);return t;}
+const defs=el('defs'),marker=el('marker',{id:'arrow',viewBox:'0 0 10 10',refX:9,refY:5,markerWidth:7,markerHeight:7,orient:'auto-start-reverse'});
+marker.append(el('path',{d:'M0 0 L10 5 L0 10 z',fill:'context-stroke'}));defs.append(marker);svg.append(defs);
+const ground=el('g'),edges=el('g'),nodes=el('g');svg.append(ground,edges,nodes);
+const lanes=[{x:20,w:420,label:'User / routes / exceptions'},{x:460,w:810,label:'SDD session + fresh validator'},{x:1350,w:470,label:'Backlog records'}];
+for(const l of lanes){l.rect=el('rect',{x:l.x,y:0,width:l.w,height:9000,class:'lane'});ground.append(l.rect);text(ground,l.x+20,38,l.label,'lanehead');}
+const cols={left:{x:40,w:380},main:{x:480,w:770},record:{x:1370,w:430}};
+const measuring=text(svg,-10000,-10000,'','body');
+function wrap(value,width,cls){measuring.setAttribute('class',cls);const words=value.split(/\s+/),lines=[];let line='';for(const word of words){const test=line?line+' '+word:word;measuring.textContent=test;if(line&&measuring.getComputedTextLength()>width){lines.push(line);line=word;}else line=test;}if(line)lines.push(line);return lines;}
+const N={};let y=84,last=null;
+function box(id,col,top,title,body=[],ref='',kind=''){
+ const {x,w}=cols[col],g=el('g',{id,class:kind}),tlines=wrap(title,w-36,'title'),blines=body.map(line=>wrap(line,w-36,'body')),rlines=ref?wrap(ref,w-36,'ref'):[];
+ let h=22+tlines.length*27+12+blines.reduce((n,a)=>n+a.length*25+8,0)+(rlines.length?14+rlines.length*21:0)+14;
+ g.append(el('rect',{x,y:top,width:w,height:h,rx:4,class:'box'}));let ty=top+31;
+ tlines.forEach(s=>{text(g,x+18,ty,s,'title');ty+=27;});ty+=9;
+ blines.forEach(a=>{a.forEach(s=>{text(g,x+18,ty,s,'body');ty+=25;});ty+=8;});
+ if(rlines.length){ty+=10;rlines.forEach(s=>{text(g,x+18,ty,s,'ref');ty+=21;});}
+ nodes.append(g);N[id]={x,y:top,w,h,cx:x+w/2,cy:top+h/2};return N[id];
+}
+function path(d,kind=''){edges.append(el('path',{d,class:'edge '+kind}));}
+function link(a,b,kind=''){const p=N[a],q=N[b];path(`M${p.cx} ${p.y+p.h} V${q.y}`,kind);}
+function side(a,b,kind='dataedge'){const p=N[a],q=N[b],cy=Math.min(p.cy,q.cy);if(q.x>p.x)path(`M${p.x+p.w} ${cy} H${q.x}`,kind);else path(`M${p.x} ${cy} H${q.x+q.w}`,kind);}
+function row(id,title,lines,ref,options={}){
+ const m=box(id,'main',y,title,lines,ref,options.kind||'');let bottom=m.y+m.h;
+ if(last&&!options.breakBefore)link(last,id);
+ if(options.left){const [lt,lb,lr,lk='']=options.left;const l=box(id+'-left','left',y,lt,lb,lr,lk);bottom=Math.max(bottom,l.y+l.h);if(options.leftArrow)side(id,id+'-left',options.leftArrow==='loop'?'loop':'');}
+ if(options.record){const [rt,rb,rr]=options.record;const r=box(id+'-record','record',y,rt,rb,rr,'record');bottom=Math.max(bottom,r.y+r.h);side(id,id+'-record');}
+ last=id;y=bottom+48;return m;
+}
+function section(title,sub){
+ y+=32;const g=el('g'),lines=wrap(sub,1760,'section-sub'),h=69+lines.length*25;g.append(el('rect',{x:20,y,width:1800,height:h,class:'section'}));text(g,40,y+33,title,'section-title');lines.forEach((line,i)=>text(g,40,y+67+i*25,line,'section-sub'));nodes.append(g);y+=h+24;last=null;
+}
+section('Decision gate → Phase 0 only when no task exists','Already chose SDD? Do not ask again. For an existing task, follow Where a task stands in sdd.');
+row('gate','Does this need thinking about HOW?',[
+'Yes: ask “This looks like SDD work. Enter the SDD workflow?” unless the user already chose SDD.',
+'Offer “Enter SDD workflow” / “Handle directly”. Choosing SDD adds the sdd label (keep other labels).'
+],'sdd · Decision gate',{
+left:['Direct route',['No: typo, one-line change, factual answer or config tweak → do it directly.','User declines SDD → handle directly; do not offer again for this task.'],'sdd · Decision gate']});
+row('setup','Phase 0 · Clarify, then create the task',[
+'Only if no task exists: load backlog-mcp, backlog-task-authoring and sdd-plan.',
+'Run sdd-plan’s clarification check. Once sufficient, call get_backlog_instructions (task-creation), then task_create.',
+'Include acceptance criteria and a Non-goals section in the description. Confirm the task ID with the user.'
+],'sdd · Phase 0; sdd-plan · Clarification check',{
+left:['Clarification check',['State “Clarification status: sufficient” or “Clarification status: insufficient, questions follow”.','If insufficient, AskUser with options and a recommendation; repeat until sufficient.'],'sdd-plan · Clarification check'],
+record:['Task created',['Description + Non-goals','Acceptance criteria','Task ID confirmed'],'sdd · Phase 0']});
+section('Phase 1 · Plan → checkpoint #1','Read the task and linked documents. No code before the plan is approved.');
+row('research','Decision evidence sweep → explore → planSet',[
+'Clarify unless Phase 0 already did so. Check an existing plan against the code; ask before replacing it.',
+'Find consequential decisions in project knowledge and board decisions / working-notes; read and cite the source documents. Reuse contracts already encoded in related code.',
+'Search related tasks; explore with codebase-memory and its recommended droid, then read the source.',
+'Write a self-contained approach, rationale, files, constraints, risks, questions, dependencies and applicable Non-goals.'
+],'sdd-plan · steps 1–7; Decision evidence sweep',{
+record:['Plan stored with planSet',['The task carries the complete plan, including architectural context.','Keep the current plan; explain revisions and obtain approval before replacing it.'],'sdd-plan · steps 3, 7']});
+row('audit','Execution shape → plan audit gateboard → Task Manifest',[
+'Choose and justify one shape: Single task, Single task with Todos, or Subtasks. Judge coupling, session size and risk.',
+'Audit A1 traceability · A2 verifiable proof · A3 open questions · A4 standards reviewed · A5 execution shape (REQUIRED).',
+'Show F1 regression blind spots and F2 Non-goal leakage (FLAG gates). Fix failures and rerun after each revision.',
+'End the plan with the gateboard, then Task Manifest: # · Title · Files · Depends On · Labels · Acceptance Criterion · Proof.',
+'Proof must name an observable, repeatable result; keep each outcome and its tests together.'
+],'sdd-plan · steps 7–8; Plan audit; Task Manifest',{
+left:['Choose the shape',['Single: one manifest row.','Todos: tightly coupled rows, ample room in one session, one review / validation, no row needs its own plan.','Subtasks: size, independent review / shipping, repositories, risk, uncertainty or useful parallelism.','Conflicting signals: subtasks near the context limit; otherwise Todos.'],'sdd-plan · Execution shape'],
+record:['Plan audit + Task Manifest',['Every criterion maps to a row; every row maps to a criterion or justified supporting work.','Every row carries Files, dependencies, a concrete criterion and repeatable Proof.'],'sdd-plan · Plan audit; Task Manifest']});
+row('cp1','STOP · Checkpoint #1: plan, gateboard and execution shape',[
+'Save the plan outside the repository. Open Plannotator’s approval gate; annotations without approval are feedback.',
+'If Plannotator is unavailable, present the plan and gateboard in chat. A REQUIRED gate still failing means “not ready”.',
+'Wait for explicit user approval. Requested changes → revise → rerun audit → present again.'
+],'sdd-plan · step 9; sdd · Checkpoints',{kind:'checkpoint'});
+row('approved1','After approval · Record what was agreed',[
+'If review changed the plan, write the approved planSet and verify with task_view.',
+'Append the approval note; add approved Non-goals to the task description.',
+'“Needs full plan” child: replace “Proof required:” and “Files affected” in its description with its approved manifest’s Proof and Files (#1 covers this edit).',
+'Create one decision record per significant approved decision. Link these and relevant documents with addDocumentation; do not replace the documentation list.'
+],'sdd-plan · step 10',{
+record:['Approval + decisions + links',['Comment: Checkpoint #1 approved','Comments are append-only and timestamped.','Approved decision records + addDocumentation links'],'sdd-plan · step 10']});
+section('Phase 2 · Follow the approved shape','Single task and Todos bypass checkpoint #2. The centre flow below is for Subtasks only.');
+row('drafts','Subtasks · Draft one child per approved manifest row',[
+'Check the parent has a “Checkpoint #1 approved” comment; if not, stop and ask. Read the parent, Non-goals, criteria, plan, manifest and milestone.',
+'Keep the approved row boundaries and criterion wording. Draft descriptions, criteria, dependencies, labels, references, documentation and self-contained plan slices.',
+'Carry Proof verbatim as “Proof required:” and relevant parent Non-goals verbatim in each description.',
+'Use only the approved plan; unresolved choices go to checkpoint #2. Mark “Needs full plan” with its reason when the approach, files or a deferred question requires it.'
+],'sdd-decompose · steps 1–2; Subtask description; Plan slices',{
+left:['Single task → Phase 3',['There is nothing to decompose. Skip all of Phase 2 and checkpoint #2.'],'sdd-decompose · opening'],
+record:['Drafts are not yet tasks',['Manifest title, labels and criterion stay verbatim.','Dependencies will use task IDs; parent and milestone must be inherited.'],'sdd-decompose · Manifest to subtask']});
+row('cp2','STOP · Checkpoint #2: drafts, plan slices and branching',[
+'Present each description, criteria and slice; identify every “Needs full plan” row and why.',
+'Ask for branching: child branch + PR per subtask (default), one branch with sequential commits, or PRs straight to main.',
+'Wait for user approval before creating any subtask.'
+],'sdd-decompose · step 3',{kind:'checkpoint',
+left:['Todos → Phase 3 (no #2)',['Add each row’s criterion with acceptanceCriteriaAdd unless already stated. Checkpoint #1 covers this change.','planAppend a “# Todos” checklist in dependency order; each item names Files and Proof.','Verify both with task_view, then continue at Phase 3.'],'sdd-decompose · Todos shape']});
+row('create-children','Create children → store slices → verify → approval note',[
+'Step 4: create all children, rows without dependencies first, with parentTaskId and the parent’s milestone; criteria are plain strings. After an interrupted run, create only the missing children.',
+'Step 5: after every child exists, replace row numbers with task IDs in its slice; store with planSet. A “Needs full plan” child also gets the note “Needs full plan: <reason>”.',
+'Record Base after git fetch: origin/task/TASK-XXX head if present, otherwise origin/main head. Store Base and Status.',
+'Step 6: task_view each child: parent, title, milestone, labels, dependencies, criteria, Proof required, Non-goals, slice, references and documentation. Report any mismatch and resolve it with the user before step 7.',
+'Step 7: append “Checkpoint #2 approved; branching: <choice>” on the parent; this marks the end of Phase 2. Choice = child PRs, one branch or PRs to main.',
+'Step 8: report the created IDs, then STOP and recommend a new session with the prompt for the first subtask.'
+],'sdd-decompose · steps 4–8; Plan slices',{
+record:['Child records → parent approval',['Each child: sdd label + description + criteria + dependencies + Base / Status slice + links','Needs full plan: <reason> (such children only)','After creation and checks:','Comment: Checkpoint #2 approved; branching: <choice>'],'sdd-decompose · steps 4–7']});
+row('sessions','Session boundary · One task per session (recommended)',[
+'Parent session: Phases 0–2. One session per subtask: 3 → 4a → #3 → 5. Final parent session: 4b → #4 → 5.',
+'Start a subtask only when its dependencies are Done. Independent children may run in parallel in separate worktrees (one at a time under one branch). The user starts sessions; the agent stops and recommends a new one per task. A session awaiting PR review may resume.',
+'Where a task stands: git fetch and fast-forward the task’s branch. Done → nothing; a new problem is a new task. Otherwise no sdd label → sdd-implement · Before you start. With the label, route by kind before status; missing approvals go to planning whatever the status.',
+'Parent (has subtasks): no own #1 → Phase 1; otherwise no #2 → Phase 2; otherwise any child not Done → route the first eligible child from the top and recommend a session on it; all children Done → Parent review.',
+'Subtask (has a parent): no #2 on parent → Phase 2 on parent; otherwise Needs full plan with no own #1 → Phase 1; otherwise Task by status.',
+'Task (neither): no own #1 → Phase 1; otherwise shape Subtasks, or Todos without # Todos → Phase 2; unstated shape → stop and ask; otherwise Task by status.',
+'Task by status: To Do / In Progress → Phase 3. Parent review: To Do / In Progress → 4b. In Review, use the latest report ending at HEAD: none → 4a (parent: 4b); FAIL → Loops and exits; PASS without approval at HEAD → #3 (parent: #4); PASS with approval at HEAD → Phase 5.',
+'Approval at HEAD means a “Checkpoint #3/#4 approved at <sha>” comment whose sha is HEAD. A parent’s HEAD is the integration branch HEAD, or the agreed 4b range end (sdd-branching · Branching choices). HEAD moving means validation and approval again. State the routing path in one line; if no branch fits, stop and ask.',
+'A “Needs full plan” child first runs sdd-plan and its own checkpoint #1. After its #1, sdd-plan step 10 replaces “Proof required:” and “Files affected” with its own one-row manifest’s.',
+'If that child needs multiple rows, ask to split sibling subtasks; do not create grandchildren.'
+],'sdd · Sessions; Where a task stands; sdd-decompose · Plan slices',{
+left:['Branching approved at #2',['Default child PRs → use the integration branch.','One branch → sequential commits, one subtask at a time; no child branches or child PRs; push after each #3 with authorisation.','PRs to main → branches from origin/main; no integration branch. Agree the 4b range with the user.'],'sdd-branching · Branching choices (table); sdd · Phase 5']});
+section('Phase 3 · Implement on the selected branch','Keep prior work. Stop for missing approval, unmet dependencies, unclear plans or scope outside the approved files.');
+row('ready','Read records → check approval and dependencies',[
+'Before you start: with sdd, determine the run kind. Without it, In Progress or a stored plan → ask whether this is already-approved SDD work; otherwise work outside SDD. If confirmed, add sdd (also on the parent for a child), keeping other labels.',
+'Adoption: plan (parent’s for a child) lacks an execution shape or manifest Proof per row → sdd-plan and #1, not a fabricated approval. Complete plan → add missing checkpoint comments, ask branching for a child, confirm the existing work’s branch, then determine run kind.',
+'Run kind: To Do → first; In Progress with latest report FAIL (any range) or an unaddressed code-change review comment → fix; otherwise In Progress → resumed. Other statuses → Where a task stands in sdd.',
+'Read task_view and every linked document before proceeding; summarise the task.',
+'Approval comments: single task → #1 on the task; fix child → own #1; Needs full plan child → own #1 (if missing, run sdd-plan first); other child → #2 on the parent.',
+'Dependencies must be Done. A stored plan or status alone is not approval; ask if the note is missing.',
+'Missing / unclear plan → stop and ask. Child without a slice → propose one from the approved parent plan. Parent → Where a task stands, not implementation. State the decision path; if nothing fits, stop and ask.'
+],'sdd-implement · Before you start; Required approval; steps 1–2',{
+left:['Authorisation boundary',['Exact actions require user approval in this conversation: push, PR, merge, branch deletion, and task description / criterion changes.','Branch selection grants none of these permissions.'],'sdd · Hard rules; sdd-branching · opening']});
+row('branch','Select branch via sdd-branching → check Base staleness',[
+'Inspect branch, tracked and untracked work; keep it. If unclear, ask.',
+'Later run or resumed session: check out the task’s existing branch. Single / Todos: git fetch; task/TASK-XXX from origin/main.',
+'Default subtasks: if origin/task/TASK-XXX is missing after git fetch, the first child cuts it from origin/main and pushes it with authorisation (fetch again first; reuse it if another session pushed it). Each child cuts task/TASK-XXX.NN from origin/task/TASK-XXX after git fetch.',
+'First run, for a slice: run git diff --stat <Base>..HEAD -- <slice files>. Check expected Needs-task changes against their final summaries.',
+'Still current → append a note. No longer fits → STOP and propose a revised slice; ask before overwriting it.'
+],'sdd-implement · steps 3–4; sdd-branching · Branching choices; Child PRs (default)',{
+record:['Slice currency note',['Base checked against the selected branch.','Expected dependency changes checked against Done-task summaries.','Record that the slice still holds.'],'sdd-implement · step 4']});
+row('baseline','Baseline → In Progress',[
+'First run only: run the project / plan baseline checks before editing; record pre-existing failures. Do not invent check commands.',
+'First run only: set the status to In Progress with task_edit. The task range start comes from the branching table (sdd-branching · Branching choices).',
+'For the first child, also set the parent In Progress if it is still To Do.'
+],'sdd-implement · steps 5–6',{
+record:['Run start',['Status: In Progress','Baseline results / prior failures'],'sdd-implement · steps 5–6']});
+row('build','Implement → run every required check',[
+'Fix run: untick criteria the latest report marks Not met / Unknown, then fix only routed implementation issues and review comments that need code changes. Resumed session: carry on from the commits and Todo notes.','Change only approved files. Stop and ask before adding scope or files.',
+'Before an interface change, find callers across the repository with graph evidence and direct source / Grep checks, including mocks and helpers.',
+'Todos: follow # Todos in order; append “Todo N done” after each item. Do not tick the stored plan.',
+'Run all project / plan checks, including the full CI sequence if required. Keep exit codes and complete failure output; distinguish pre-existing failures and checks not run.'
+],'sdd-implement · steps 7–8; Callers',{
+record:['Work / check notes',['Todo N done (Todos shape)','Check results + blockers + approved deviations','Append notes / references; never overwrite.'],'sdd-implement · steps 7–8, 11']});
+row('proof','Commit → write proof from the committed state',[
+'Commit the task’s work on its branch so the change range ends at the work’s final commit. git status must show no uncommitted task changes. Do not commit board files unless asked.',
+'document_create: path “proofs”, title “Proof: TASK-XXX”; link the returned reference with addDocumentation. Proof already linked: document_update, keeping evidence that still holds.',
+'Cover Proof required (child) or every manifest Proof (single task). Map criteria to results and every changed file to a row or approved deviation.',
+'Give exact commands, directories, exit codes and observable evidence. No secrets or personal data; cite long logs by path.',
+'If anything changes after writing the proof, commit, rerun the affected checks and update the proof.'
+],'sdd-implement · steps 9–10; Proof document',{
+record:['proofs / Proof: TASK-XXX',['Criteria ↔ repeatable evidence','Files ↔ manifest / approved deviation','Commands + directories + exit codes','Check results + artefact / log paths'],'sdd-implement · Proof document']});
+row('close','Close out → hand over to task validation',[
+'acceptanceCriteriaCheck only what the proof covers; definitionOfDoneCheck only items met.',
+'Unmet criterion, required check or DoD item → record blockers and stop. DoD items met only at merge wait for Phase 5.',
+'Otherwise append a “Summary:” note (built work, approved deviations, checks). finalSummary waits for Done.',
+'In SDD set status In Review; continue to 4a. Outside SDD, sdd-implement sets Done.'
+],'sdd-implement · step 11',{
+record:['Task close-out records',['Criteria + DoD ticks','Summary: note','Status: In Review (SDD)'],'sdd-implement · step 11']});
+section('Phase 4a · Independent task validation → checkpoint #3','The SDD session checks out the branch; the validator reports and does not fix or change task status.');
+row('validate-start','Clean branch → fresh worker reads Backlog itself',[
+'Check out the task branch with no uncommitted changes. Range: from the task start in the branching table (sdd-branching · Branching choices) to the branch HEAD, as full SHAs.',
+'Start a fresh worker with task mode, task ID, repository, range and sdd-validate skill path. Give it none of the caller’s conclusions.',
+'Worker reads the task (and parent for a child), linked proof documents and prior reports via Backlog tools; include criteria, Non-goals, plan / slice, manifest, notes, references and final summaries.',
+'No subagent available → validate in this session and disclose that in the report.'
+],'sdd-validate · Orchestrating session 2–3; Validator subagent 1; Modes',{
+left:['Task range across later runs',['Fix runs don’t move the range start: every round validates the combined work.','Done subtasks are never reopened; later problems become fix subtasks with their own range.'],'sdd-validate · Modes; sdd-branching · Branching choices (table)']});
+row('validator','Worker · Round N → proofs → gates A–F',[
+'N = linked “Validation: TASK-XXX round” reports for this task + 1. Collect diff file names and commit log for the range.',
+'Rerun safe cited proof commands; for a long suite use the narrowest command that covers the criterion. Do not deploy, write to shared systems, delete data or edit tracked files.',
+'A Severity: no open CRITICAL / HIGH · B Criteria coverage: every criterion Met.',
+'C Proofs: document / evidence exists and reruns agree · D Scope integrity: core files map to approved scope; no Non-goal work.',
+'E Standards: AGENTS.md and required checks followed; skipped checks explained · F Sanitisation: no secrets or personal data in proofs / report.'
+],'sdd-validate · Validator subagent 2–5; Gates',{
+record:['Validation report content',['Range + mode + round + context','A–F gateboard + criterion coverage','Files / scope mapping + routed issues','Evidence appendix; previous-round link and changes from round 2'],'sdd-validate · Report template']});
+row('report','Worker saves + links report → caller spot-checks',[
+'Route each issue: sdd-implement (bug, missed criterion, missing proof) or user (wrong approach / scope).',
+'document_create: path “validation”, title “Validation: TASK-XXX round N”; addDocumentation using its returned reference.',
+'Return document ID + Overall PASS / FAIL. Do not change status or other board state.',
+'Caller spot-checks at least one evidence item per FAIL gate and per HIGH / CRITICAL issue against the repository. Present any contradiction; do not redo the whole validation.'
+],'sdd-validate · Validator subagent 6–7; Orchestrating session 4',{
+record:['validation / linked report',['Validation: TASK-XXX round N','Overall: PASS | FAIL','Task linked via addDocumentation'],'sdd-validate · Validator subagent 7']});
+row('result','Route result · PASS goes to checkpoint #3',[
+'The report’s range ends at the HEAD it validated; later sessions read the result from it. FAIL → set the task In Progress.','PASS → present the latest Summary note and PASS validation report at checkpoint #3.',
+'FAIL, implementation only → rerun sdd-implement on the same branch, then 4a at the next round. No checkpoint in between.',
+'Any directional issue → STOP and present it to the user.'
+],'sdd-validate · Orchestrating session 5; sdd · Loops and exits',{
+left:['Fix run of sdd-implement → Phase 3',['Read the latest report / PR review comments and task notes.','Same steps as the first run: check out the task’s branch; skip Base and baseline.','Untick criteria the report marks Not met / Unknown; fix only routed implementation issues; run checks; commit; update the proof; set In Review.','Then rerun 4a, round N + 1.'],'sdd-implement · Workflow'],
+leftArrow:'loop'});
+row('cp3','STOP · Checkpoint #3: task summary + PASS validation report',[
+'Wait for the user to approve this task’s summary and its PASS validation report.',
+'Add the comment “Checkpoint #3 approved at <sha>” (HEAD), then Phase 5 for this task. Explicit one-branch choice: no child PR; push, then the subtask is Done.'
+],'sdd · Checkpoints; Phase 5',{kind:'checkpoint',
+left:['Bounded exits',['Directional issue from validator, reviewer or user → stop; propose a plan revision or another task. Do not patch it in.','Three FAIL rounds on the same gate and same criterion or file → stop, show reports; ask to revise, split or keep fixing.','Stale slice → stop and propose an approved revision.','Defect in a Done child found while working on another → record it, tell the user and carry on. On the parent, follow Fix subtasks in sdd-decompose.','Issue on the parent (4b FAIL or its PR) → Fix subtasks in sdd-decompose; never reopen a Done child. State the routing path; if nothing fits, stop and ask.'],'sdd · Loops and exits; sdd-decompose · Fix subtasks']});
+section('Phase 5 · Task integration → Done','Single / Todos → main. Subtask → integration branch (default child PRs), or main under PRs to main. One branch: no subtask PR; push after #3. Parent → main, except under PRs to main: no parent PR; after #4 only tick DoD, write finalSummary and set Done. Push, PR and merge each require authorisation.');
+row('task-pr','Authorised push + PR → route review comments',[
+'With authorisation, push and open the PR shown in the branching table in sdd-branching and link it with addReferences. A PR already referenced → push to that PR.',
+'Check the PR with gh pr view. Review needs a code fix → In Progress → fix run on the same branch → In Review → HEAD moved → 4a next round → checkpoint #3 again.',
+'After PASS and approval, push fixes to the open PR, or open one if none exists, each with authorisation. Directional review feedback → stop.',
+'After routing comments, repeat #3 before merging.'
+],'sdd · Phase 5 steps 1–2; Loops and exits',{
+left:['Default integration topology',['origin/main → task/TASK-XXX (parent integration branch, first child creates / pushes).','origin/task/TASK-XXX → task/TASK-XXX.NN → reviewed PR into task/TASK-XXX.','Dependants branch only after dependency work is Done / merged.'],'sdd-branching · Branching choices; Child PRs (default)']});
+row('task-done','Authorised merge, or confirm user merged → Done',[
+'Only merge with the user’s authorisation, or confirm with gh pr view that the user has merged. Add a “Merged as <sha>” comment for the record; tick DoD items left for Phase 5, write finalSummary from the task’s latest Summary: note, then set this task Done.',
+'Single / Todos: workflow complete; skip 4b and #4.',
+'Subtasks: stop and recommend a session for the next eligible child or, once every child is Done, for 4b on the parent.',
+'One-branch exception: no subtask PR; after #3, push the branch with authorisation, tick remaining met DoD items, write finalSummary from the task’s latest Summary: note and set Done.'
+],'sdd · Phase 5 steps 3–4; Sessions',{
+record:['Task status: Done',['Default: PASS → #3 → reviewed PR → merge → Done.','One branch: child PASS → #3 → push → Done.','Comments: Checkpoint #3 approved at <sha>, Merged as <sha>; PR in references'],'sdd · Checkpoints; Phase 5'],
+left:['Branch safeguards',['Draft parent PR: CI / visibility only, and only if the user asks.','Ask before merging main into the integration branch, or the integration branch into a child branch.','Wrong branch: stop, inspect, propose recovery that preserves work; obtain approval before stashing / transferring / deleting.','Large review surface: propose smaller independently shippable PRs with evidence; ask first.'],'sdd-branching · Child PRs (default); If you cut the wrong branch; Large merge surfaces']});
+section('Phase 4b · Validate the combined feature → checkpoint #4','Final parent session. All children must be Done; if the parent is In Progress, set it In Review (sdd-validate · Orchestrating session 1). Default: integration branch. Under PRs to main: check out the end commit of the agreed range.');
+row('feature-start','Check out the feature range end → fresh worker',[
+'Default: git fetch; check out the clean integration branch and fast-forward to origin/task/TASK-XXX. Under PRs to main: git fetch; check out the end commit of the change range agreed with the user, with no uncommitted changes.',
+'Default range: git merge-base origin/main HEAD → integration branch HEAD. Under PRs to main: use the agreed range. Record both SHAs in the report.',
+'Fresh worker receives feature mode, parent task ID, repository, range and sdd-validate skill path; no caller conclusions.',
+'Worker reads the parent, every child, all proofs and earlier reports via Backlog tools. Check parent criteria / Non-goals, manifest and plan audit against the combined work.'
+],'sdd-validate · Modes; Orchestrating session 2–3; Validator subagent 1; sdd-branching · Branching choices (Feature 4b range)',{
+left:['Feature range alternative',['If #2 approved PRs straight to main, there is no integration branch. Agree the feature validation range with the user; check out its end commit and run the required checks there.'],'sdd-branching · Branching choices (Feature 4b range)']});
+row('feature-check','Feature round N · Required checks + A–F → report',[
+'Use the same round counting, independent reporting, safe execution and caller spot-check procedure as 4a.',
+'Run the project’s required check sequence once at the end of the feature range.',
+'Gates A / E / F apply to the whole feature range. B: parent criteria are Met. C: every child has a proof and latest-round PASS; required checks pass.',
+'D: every changed core file maps to a child; the combined work does no Non-goal work.',
+'Worker saves “Validation: TASK-XXX round N” under validation, links it to the parent and returns ID + Overall; caller spot-checks. The report’s range ends at the parent’s HEAD (integration branch HEAD, or the end of the agreed range under PRs to main).'
+],'sdd-validate · feature mode; Gates; Validator subagent',{
+record:['The parent’s validation report',['Both range SHAs','Parent criterion coverage across children','Child proof + latest PASS checks','Whole-range standards / scope / checks'],'sdd-validate · feature mode']});
+row('feature-result','Feature result · PASS → #4; FAIL → fix subtasks',[
+'PASS → checkpoint #4. Directional issue → STOP. The same three-FAIL rule applies.',
+'Implementation FAIL → the parent session drafts fix subtasks (“Fix: …”, criteria, plan with Status: Fix), gets the user’s approval, creates them, then STOPS and recommends a new session per fix subtask. Done children are never reopened.',
+'Issue on the parent → follow Fix subtasks in sdd-decompose, whether found in 4b or on the parent’s PR.',
+'An implementation comment on the parent PR uses the same fix-subtask route.'
+],'sdd · Loops and exits',{
+record:['Fix subtask records',['Title “Fix: …”, criteria, plan (Status: Fix, Base)','Comment: Checkpoint #1 approved','addDocumentation: the parent’s validation report','or addReferences: review-comment URL','Parent: In Review → In Progress'],'sdd-decompose · Fix subtasks'],
+left:['Fix subtask → its own session',['Branches like any subtask (default: task/TASK-XXX.NN from the integration branch).','Runs 3 → 4a → #3 → 5 → Done.','Unfinished subtasks that need the fix list it as a dependency.','Once all are Done, recommend a session on the parent: 4b at the next round, then #4.'],'sdd-decompose · Fix subtasks; sdd · Loops and exits'],
+leftArrow:'loop'});
+row('cp4','STOP · Checkpoint #4: the parent’s PASS validation report',[
+'Wait for user approval of the parent’s PASS validation report. Parent is In Review.',
+'Add the comment “Checkpoint #4 approved at <sha>” at the parent’s HEAD: integration branch HEAD, or the end of the agreed range under PRs to main. Then Phase 5: integration branch → main; under PRs to main there is no parent PR.'
+],'sdd · Checkpoints; Routes',{kind:'checkpoint'});
+section('Phase 5 · Parent integration → Done','The parent PR integrates the feature; review fixes become fix subtasks. Under PRs to main, skip the parent PR and merge: after #4 only tick met criteria / DoD, write finalSummary and set Done.');
+row('parent-pr','Authorised parent push + PR → review → repeat #4',[
+'Default / one branch: with authorisation, push and open the integration-branch PR into main and link it with addReferences. Under PRs to main: no parent PR; skip straight to parent completion.',
+'Implementation review comment → approved fix subtask, parent session stops → fix subtask session → 3 → 4a → #3 → 5 → rerun 4b.',
+'Directional comment → stop. Once comments are routed, repeat checkpoint #4 before merging.'
+],'sdd · Phase 5; Loops and exits',{
+left:['No silent plan replacement',['If results are unsatisfactory, preserve the current plan and notes. Explain the proposed revision and ask before replacing them.','Suggest a fresh session if useful.'],'sdd · Hard rules']});
+row('parent-done','Authorised merge, or confirm user merged → parent Done',[
+'After merge, add a “Merged as <sha>” comment. Under PRs to main, no parent merge is needed. In either case, tick parent acceptance criteria shown Met by the parent’s validation report and its met Definition of Done items.',
+'Write the parent’s finalSummary for the whole feature from the subtasks’ final summaries and the parent’s validation report, then set the parent Done.'
+],'sdd · Phase 5 steps 3–4',{
+record:['Parent completion',['acceptanceCriteriaCheck','definitionOfDoneCheck','finalSummary','Status: Done'],'sdd · Phase 5 step 4']});
+const p=N.result,q=N.build;path(`M${p.x} ${p.cy} H450 V${q.cy} H${q.x}`,'loop');
+text(edges,450,q.y-15,'same branch: rerun sdd-implement → 4a','edgeword loopword');
+const height=Math.ceil(y);
+for(const l of lanes)l.rect.setAttribute('height',height);
+svg.setAttribute('height',height);svg.setAttribute('viewBox',`0 0 1840 ${height}`);
+measuring.remove();
+const errors=[];
+for(const [id,n] of Object.entries(N)){
+ const g=document.getElementById(id);
+ for(const t of g.querySelectorAll('text')){const b=t.getBBox();if(b.x<n.x+12||b.x+b.width>n.x+n.w-12||b.y<n.y+8||b.y+b.height>n.y+n.h-8)errors.push(id+': text outside box');}
+}
+document.body.dataset.diagramErrors=JSON.stringify(errors);
+document.body.dataset.diagramHeight=String(height);
+document.body.dataset.documentHeight=String(document.documentElement.scrollHeight);
+</script>
+</body>
+</html>

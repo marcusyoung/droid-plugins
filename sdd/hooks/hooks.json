@@ -1,0 +1,47 @@
+{
+  "SessionStart": [
+    {
+      "hooks": [
+        {
+          "type": "command",
+          "command": "python \"${DROID_PLUGIN_ROOT}/hooks/sdd_hooks.py\" session-start",
+          "timeout": 30
+        }
+      ]
+    }
+  ],
+  "PreCompact": [
+    {
+      "hooks": [
+        {
+          "type": "command",
+          "command": "python \"${DROID_PLUGIN_ROOT}/hooks/sdd_hooks.py\" pre-compact",
+          "timeout": 15
+        }
+      ]
+    }
+  ],
+  "PreToolUse": [
+    {
+      "matcher": "mcp__backlog__task_edit",
+      "hooks": [
+        {
+          "type": "command",
+          "command": "python \"${DROID_PLUGIN_ROOT}/hooks/sdd_hooks.py\" done-gate",
+          "timeout": 60
+        }
+      ]
+    },
+    {
+      "matcher": "Execute",
+      "commandRegex": "task\\s+edit",
+      "hooks": [
+        {
+          "type": "command",
+          "command": "python \"${DROID_PLUGIN_ROOT}/hooks/sdd_hooks.py\" done-gate",
+          "timeout": 60
+        }
+      ]
+    }
+  ]
+}

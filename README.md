@@ -8,6 +8,7 @@ Personal [Factory Droid](https://docs.factory.com/harness/plugins) plugin market
 droid plugin marketplace add marcusyoung/droid-plugins
 droid plugin install handoff@droid-plugins --scope user
 droid plugin install connapse-memory@droid-plugins --scope user
+droid plugin install sdd@droid-plugins --scope user
 ```
 
 Restart Droid afterwards. Enable or disable plugins with `/plugins`.
@@ -48,6 +49,36 @@ Configuration lives in `~/.factory/connapse-memory.json` (override with `CONNAPS
   "stopNudge": { "enabled": false, "minToolCalls": 3, "minIntervalMinutes": 15 }
 }
 ```
+
+### sdd
+
+Spec-Driven Development (SDD) on a [Backlog.md](https://github.com/MrLesk/Backlog.md) board: plan, decompose, implement, validate and integrate, with user checkpoints recorded as task comments.
+
+- Skills:
+  - `sdd`: entry point, with the decision gate, routes, checkpoints and Phase 5 (integrate).
+  - `sdd-plan`, `sdd-decompose`, `sdd-implement` and `sdd-validate`: one skill per phase.
+  - `sdd-branching`: branches and PRs for each branching choice.
+  - `backlog-task-authoring`: creating tasks, acceptance criteria and board documents.
+- `/sdd [TASK-ID]` reports where a task stands and its next step. Without an ID, it uses the `task/<ID>` branch you're on.
+- Routing: `skills/sdd/scripts/sdd_status.py` works out where a task stands from the board and git. The skills tell the agent how to run it; when it can't route, the agent answers the same questions by hand.
+- SessionStart hook: on a `task/<ID>` branch, adds `sdd_status.py where` output (without `git fetch`) to the context at startup, on resume and after compaction. It is silent on other branches and for tasks outside SDD.
+- PreCompact hook: on a `task/<ID>` branch, tells the compaction summary to keep the task ID, phase, unrecorded approvals, open questions, unfixed findings and uncommitted changes.
+- Done gate (PreToolUse on the Backlog MCP `task_edit` and on `backlog task edit` commands): refuses to set an SDD task to `Done` until `sdd_status.py where` routes it to Phase 5. Tasks without the `sdd` label pass. If you want a task closed anyway, set its status yourself.
+- Every hook lets the action through when it can't decide, for example when the board or script fails. The Done gate then shows you a warning.
+
+Requirements:
+
+- Python 3 as `python` on `PATH` (the hooks run in Git Bash on Windows), with PyYAML
+- The Backlog.md CLI (1.57 or later) and the `backlog` MCP server
+- git, and `gh` for Phase 5 pull requests
+- For `sdd-plan`: the `codebase-memory-mcp` server and the `codebase-memory-scout`, `codebase-memory` and `codebase-memory-auditor` droids
+- On the board: the status `In Review` and the label `sdd` in `backlog/config.yml`. Restart Droid after changing it so the Backlog MCP server sees them.
+
+The board is found from `--board`, then `BACKLOG_CWD`, then the code repository. With `BACKLOG_CWD` set globally, other boards need `--board`.
+
+Personal skills in `~/.factory/skills` override user-plugin skills with the same name. Remove personal copies of these skills before installing, and any older skills that cover the same ground.
+
+Maintaining: routing lives in `skills/sdd/references/decisions.yaml`. After editing it, run `python sdd/skills/sdd/scripts/sdd_decisions.py check`, then `generate` to rewrite the generated sections of the skills and `references/inputs.md`. `verify` fails if any generated section is out of date. Tests: see `tests/sdd/README.md`.
 
 ## Licence
 

@@ -18,6 +18,13 @@
       "source": "./connapse-memory",
       "category": "productivity",
       "tags": ["connapse", "memory", "hooks"]
+    },
+    {
+      "name": "sdd",
+      "description": "Spec-Driven Development on a Backlog.md board: phase skills with scripted routing, a /sdd status command, task-branch context at session start and compaction, and a Done gate.",
+      "source": "./sdd",
+      "category": "productivity",
+      "tags": ["sdd", "backlog", "workflow", "hooks"]
     }
   ]
 }

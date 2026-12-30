@@ -1,0 +1,386 @@
+# Source of truth for SDD routing decisions.
+# Edit this file, not the generated sections in the SKILL.md files.
+#
+# Schema
+#   manual:    text that heads references/inputs.md, the reference for routing by hand.
+#   inputs:    name -> {values: [...], how: "where to look it up", source: board | plan | report | git | judgement}.
+#              Every condition uses only these. sdd_status.py looks up every source except judgement,
+#              which it asks for unless it can settle it (pr_changes when no PR is referenced). Write "yes"/"no" in quotes so YAML doesn't read them as booleans.
+#   outcomes:  id -> {text: "...", load: "skills", ref: {skill, section}}. Every branch ends in one of these.
+#              `ref` renders as "see <section>" inside that skill, or "see <section> in `<skill>`" elsewhere.
+#   decisions: id -> {intro: "...", script: <command>?, branches: [...]}.
+#     `script` names the sdd_status.py command that routes it; its generated section then says to run the
+#     script and keeps the questions as a fallback, with the inputs in references/inputs.md.
+#     A branch is {when: {input: value | [values]}, then: <outcome id> | {goto: <decision id>} | [branches]}
+#     or a final {else: ...}. All keys in `when` must hold; a list means "any of these".
+#     Branches at one level must not overlap; only a final `else` catches the rest.
+#   lookups:   one-key tables, rendered as markdown tables.
+#   scenarios: {name, decision, given: {input: value}, expect: <outcome id>, example: true?}. Unlisted inputs may take any value.
+#              `example: true` picks the scenario shown as the path example in the generated text.
+version: 1
+
+manual: "The board needs the status `In Review` and the label `sdd` in `backlog/config.yml`; if either is missing, ask the user to add it and restart the session. Run `git fetch`. HEAD means the head of the task's branch (fast-forward it first); for a parent, `task/TASK-XXX` HEAD (the integration or shared branch) or, under \"PRs to main\", the end of the range in the parent's `Feature range: <start>..<end>` comment."
+
+inputs:
+  status:
+    values: [To Do, In Progress, In Review, Done]
+    how: "`task_view` status"
+    source: board
+  sdd_label:
+    values: ["yes", "no"]
+    how: "the task has the `sdd` label"
+    source: board
+  kind:
+    values: [parent, subtask, task]
+    how: "`task_view`: has subtasks → parent; has a parent → subtask; otherwise task"
+    source: board
+  shape:
+    values: [single, todos, subtasks, unstated]
+    how: "the approved plan's `**Execution shape:**` line: `Single task` → single, `Single task with Todos` → todos, `Subtasks` → subtasks; unstated if there is no plan or no such line"
+    source: plan
+  plan_approved:
+    values: ["yes", "no"]
+    how: "a `Checkpoint #1 approved` comment on the task itself"
+    source: board
+  subtasks_approved:
+    values: ["yes", "no"]
+    how: "a `Checkpoint #2 approved; branching: <choice>` comment on the parent (the task itself, if it is a parent)"
+    source: board
+  todos_list:
+    values: ["yes", "no"]
+    how: "the plan contains a `# Todos` checklist"
+    source: plan
+  needs_full_plan:
+    values: ["yes", "no"]
+    how: "the task's notes contain `Needs full plan`"
+    source: board
+  fix_subtask:
+    values: ["yes", "no"]
+    how: "the plan's `**Status:**` line is `Fix`"
+    source: plan
+  subtasks_done:
+    values: ["yes", "no"]
+    how: "every subtask of the parent is `Done` (`task_list` by parent; check completed tasks too)"
+    source: board
+  report:
+    values: [none, PASS, FAIL]
+    how: "the latest validation report linked to the task whose range ends at HEAD, skipping rounds up to N if the task has a `Revision approved after round N` comment (use the latest); none if no such report ends at HEAD"
+    source: report
+  approval:
+    values: ["yes", "no"]
+    how: "a `Checkpoint #3 approved at <sha>` (task) or `Checkpoint #4 approved at <sha>` (parent) comment whose sha is HEAD, added after the task's latest `Revision approved after round N` comment if it has one"
+    source: git
+  latest_report:
+    values: [none, PASS, FAIL]
+    how: "the latest validation report linked to the task, whatever its range"
+    source: report
+  pr_changes:
+    values: ["yes", "no"]
+    how: "no if the task references no pull request; otherwise `gh pr view <url> --comments` or the PR's inline comments (`gh api repos/{owner}/{repo}/pulls/<n>/comments`) show a review comment that asks for a code change, with no later commit or reply that addresses it"
+    source: judgement
+  has_plan:
+    values: ["yes", "no"]
+    how: "the task has a stored plan"
+    source: plan
+  user_says_sdd:
+    values: ["yes", "no"]
+    how: "ask the user whether this is SDD work that was already approved"
+    source: judgement
+  plan_complete:
+    values: ["yes", "no"]
+    how: "the plan (the parent's, for a subtask) has an `**Execution shape:**` line and a Task Manifest with a Proof in each row"
+    source: plan
+  issue:
+    values: [implementation, directional, stale_slice]
+    how: "implementation: a bug, missed criterion or missing proof; directional: wrong approach or scope; stale_slice: `sdd-implement` step 4 found the slice no longer fits"
+    source: judgement
+  issue_in:
+    values: [open_task, parent, done_subtask, done_task]
+    how: "open_task: a task or subtask not yet `Done`; parent: found in a session on the parent (a 4b FAIL or its PR), wherever the cause; done_subtask: a `Done` subtask, found while working on another subtask; done_task: a `Done` single task or feature"
+    source: judgement
+  three_fails:
+    values: ["yes", "no"]
+    how: "three FAIL rounds on the same gate and criterion or file"
+    source: judgement
+outcomes:
+  done:              {text: "Nothing to do; a new problem is a new task"}
+  ask:               {text: "Stop and ask the user"}
+  not_sdd:           {text: "Not in SDD yet", ref: {skill: sdd-implement, section: Before you start}}
+  decision_gate:     {text: "Ask the decision gate question; if the user chooses SDD, add the `sdd` label (keeping other labels) and start at Phase 1", ref: {skill: sdd, section: Decision gate}}
+  phase1:            {text: "Phase 1", load: sdd-plan}
+  phase2:            {text: "Phase 2", load: sdd-decompose}
+  phase2_parent:     {text: "Phase 2 on the parent", load: sdd-decompose}
+  next_subtask:      {text: "The subtask that is `In Progress` or `In Review`, if there is one; otherwise the first `To Do` subtask whose dependencies are `Done`. Route it from the top and recommend a session on it"}
+  phase3:            {text: "Phase 3", load: "sdd-implement, sdd-branching"}
+  phase4a:           {text: "Phase 4a", load: "sdd-validate in task mode"}
+  phase4b:           {text: "Phase 4b, which sets `In Review`", load: "sdd-validate in feature mode"}
+  cp3:               {text: "Checkpoint #3", ref: {skill: sdd, section: Checkpoints}}
+  cp4:               {text: "Checkpoint #4", ref: {skill: sdd, section: Checkpoints}}
+  phase5:            {text: "Phase 5", ref: {skill: sdd, section: "Phase 5: integrate"}}
+  loops:             {text: "Loops and exits", ref: {skill: sdd, section: Loops and exits}}
+  outside_sdd:       {text: "Outside SDD: skip the SDD-only steps"}
+  adopt_plan:        {text: "Add the `sdd` label (keeping other labels; on the parent too, for a subtask), then run `sdd-plan` to complete the plan (the parent's, for a subtask) and get checkpoint #1"}
+  adopt:             {text: "Add the `sdd` label (keeping other labels; on the parent too, for a subtask) and the missing checkpoint comments (for a subtask, ask which branching); confirm which branch holds any existing work; then work out the run kind"}
+  first_run:         {text: "First run"}
+  fix_run:           {text: "Fix run"}
+  resumed_run:       {text: "Resumed run"}
+  not_here:          {text: "Not a run of `sdd-implement`", ref: {skill: sdd, section: Where a task stands}}
+  approved:          {text: "Approved; go on"}
+  run_plan_first:    {text: "Run `sdd-plan` on the subtask first"}
+  fix_in_place:      {text: "Set `In Progress` and do a fix run of `sdd-implement` on the same branch; 4a follows with no checkpoint"}
+  note_and_go_on:    {text: "Never reopen it: note it on the parent with `notesAppend`, tell the user and carry on; recommend a session on the parent to create fix subtasks"}
+  fix_subtasks:      {text: "Create fix subtasks; never reopen a `Done` subtask", ref: {skill: sdd-decompose, section: Fix subtasks}}
+  new_task:          {text: "A new problem is a new task"}
+  present_direction: {text: "Stop, present it, and propose a plan revision or a new task; don't patch it in. Once the user approves a revision: update the plan and criteria, add `Revision approved after round N` (N: the task's latest report round, or 0) to each task whose plan or criteria changed, untick the changed criteria, set `In Progress` and route again"}
+  revise_slice:      {text: "`sdd-implement` stops and proposes a revised slice"}
+  three_fail_stop:   {text: "Stop, present the reports, and ask whether to revise the plan, split the task or keep fixing"}
+
+decisions:
+  where_a_task_stands:
+    script: where
+    branches:
+      - when: {status: Done}
+        then: done
+      - when: {status: [To Do, In Progress, In Review]}
+        then:
+          - when: {sdd_label: "no"}
+            then: not_sdd
+          - else: {goto: by_kind}
+
+  by_kind:
+    branches:
+      - when: {kind: parent}
+        then:
+          - when: {plan_approved: "no"}
+            then: phase1
+          - else:
+              - when: {subtasks_approved: "no"}
+                then: phase2
+              - else:
+                  - when: {subtasks_done: "no"}
+                    then: next_subtask
+                  - else: {goto: parent_review}
+      - when: {kind: subtask}
+        then:
+          - when: {subtasks_approved: "no"}
+            then: phase2_parent
+          - else:
+              - when: {needs_full_plan: "yes", plan_approved: "no"}
+                then: phase1
+              - else: {goto: task_by_status}
+      - when: {kind: task}
+        then:
+          - when: {plan_approved: "no"}
+            then: phase1
+          - else:
+              - when: {shape: subtasks}
+                then: phase2
+              - when: {shape: todos, todos_list: "no"}
+                then: phase2
+              - when: {shape: unstated}
+                then: ask
+              - else: {goto: task_by_status}
+
+  task_by_status:
+    branches:
+      - when: {status: [To Do, In Progress]}
+        then: phase3
+      - when: {status: In Review}
+        then:
+          - when: {report: none}
+            then: phase4a
+          - when: {report: FAIL}
+            then: loops
+          - when: {report: PASS}
+            then:
+              - when: {approval: "no"}
+                then: cp3
+              - when: {approval: "yes"}
+                then: phase5
+      - else: ask
+
+  parent_review:
+    branches:
+      - when: {status: [To Do, In Progress]}
+        then: phase4b
+      - when: {status: In Review}
+        then:
+          - when: {report: none}
+            then: phase4b
+          - when: {report: FAIL}
+            then: loops
+          - when: {report: PASS}
+            then:
+              - when: {approval: "no"}
+                then: cp4
+              - when: {approval: "yes"}
+                then: phase5
+      - else: ask
+
+  before_you_start:
+    intro: "Before step 1 of the workflow."
+    script: before
+    branches:
+      - when: {sdd_label: "yes"}
+        then: {goto: run_kind}
+      - when: {sdd_label: "no"}
+        then:
+          - when: {status: In Progress}
+            then: {goto: adopt_existing}
+          - else:
+              - when: {has_plan: "yes"}
+                then: {goto: adopt_existing}
+              - else:
+                  - when: {status: To Do}
+                    then: decision_gate
+                  - else: outside_sdd
+
+  adopt_existing:
+    intro: "The task may have been started before this workflow."
+    branches:
+      - when: {user_says_sdd: "no"}
+        then: outside_sdd
+      - when: {user_says_sdd: "yes"}
+        then:
+          - when: {plan_complete: "no"}
+            then: adopt_plan
+          - when: {plan_complete: "yes"}
+            then: adopt
+
+  run_kind:
+    script: run-kind
+    branches:
+      - when: {status: To Do}
+        then: first_run
+      - when: {status: In Progress}
+        then:
+          - when: {latest_report: FAIL}
+            then: fix_run
+          - else:
+              - when: {pr_changes: "yes"}
+                then: fix_run
+              - else: resumed_run
+      - else: not_here
+
+  required_approval:
+    intro: "A stored plan or a status alone is not approval."
+    script: approval
+    branches:
+      - when: {kind: task}
+        then:
+          - when: {plan_approved: "yes"}
+            then: approved
+          - else: ask
+      - when: {kind: subtask}
+        then:
+          - when: {fix_subtask: "yes"}
+            then:
+              - when: {plan_approved: "yes"}
+                then: approved
+              - else: ask
+          - else:
+              - when: {needs_full_plan: "yes"}
+                then:
+                  - when: {plan_approved: "yes"}
+                    then: approved
+                  - else: run_plan_first
+              - else:
+                  - when: {subtasks_approved: "yes"}
+                    then: approved
+                  - else: ask
+      - else: not_here
+
+  loops_and_exits:
+    branches:
+      - when: {issue: directional}
+        then: present_direction
+      - when: {issue: stale_slice}
+        then: revise_slice
+      - when: {issue: implementation}
+        then:
+          - when: {three_fails: "yes"}
+            then: three_fail_stop
+          - else:
+              - when: {issue_in: open_task}
+                then: fix_in_place
+              - when: {issue_in: parent}
+                then: fix_subtasks
+              - when: {issue_in: done_subtask}
+                then: note_and_go_on
+              - when: {issue_in: done_task}
+                then: new_task
+lookups:
+  branching:
+    intro: "The parent's checkpoint #2 comment names the branching; a single task (including Todos) uses the first row. A task's change range ends at its branch HEAD; run `git fetch` first."
+    columns:
+      branch: "Task branch"
+      cut_from: "Cut from (after `git fetch`)"
+      pr_into: "PR in Phase 5"
+      push: "Push"
+      range_start: "Task change range starts at"
+      feature_range: "Feature (4b) range"
+    rows:
+      single task:
+        branch: "`task/TASK-XXX`"
+        cut_from: "`origin/main`"
+        pr_into: "`main`"
+        push: "With the PR"
+        range_start: "`git merge-base origin/main HEAD`"
+        feature_range: "None"
+      child PRs (default):
+        branch: "`task/TASK-XXX.NN`, under the integration branch `task/TASK-XXX`"
+        cut_from: "`origin/task/TASK-XXX`; the first subtask cuts it from `origin/main` and pushes it"
+        pr_into: "Subtask: the integration branch. Parent: `main`, after #4"
+        push: "With each PR"
+        range_start: "`git merge-base origin/task/TASK-XXX HEAD`"
+        feature_range: "`git merge-base origin/main HEAD` to the integration branch HEAD"
+      one branch:
+        branch: "`task/TASK-XXX`, shared by every subtask"
+        cut_from: "`origin/main`, by the first subtask; later subtasks check it out and pull"
+        pr_into: "Subtask: none. Parent: `main`, after #4"
+        push: "After each checkpoint #3"
+        range_start: "The previous subtask's `Checkpoint #3 approved at <sha>`, or `git merge-base origin/main HEAD` for the first"
+        feature_range: "`git merge-base origin/main HEAD` to `task/TASK-XXX` HEAD"
+      PRs to main:
+        branch: "`task/TASK-XXX.NN`; no integration branch"
+        cut_from: "`origin/main`"
+        pr_into: "Subtask: `main`. Parent: none (after #4, Phase 5 step 4 only)"
+        push: "With each PR"
+        range_start: "`git merge-base origin/main HEAD`"
+        feature_range: "Agreed with the user at 4b and recorded on the parent as `Feature range: <start>..<end>`"
+
+scenarios:
+  # where_a_task_stands
+  - {name: "done task", decision: where_a_task_stands, given: {status: Done}, expect: done}
+  - {name: "unlabelled task", decision: where_a_task_stands, given: {status: In Progress, sdd_label: "no"}, expect: not_sdd}
+  - {name: "new single task", decision: where_a_task_stands, given: {sdd_label: "yes", kind: task, status: To Do, plan_approved: "no"}, expect: phase1}
+  - {name: "feature planned, not decomposed", decision: where_a_task_stands, given: {sdd_label: "yes", kind: task, status: To Do, plan_approved: "yes", shape: subtasks}, expect: phase2}
+  - {name: "todos approved, no list yet", decision: where_a_task_stands, given: {sdd_label: "yes", kind: task, status: To Do, plan_approved: "yes", shape: todos, todos_list: "no"}, expect: phase2}
+  - {name: "todos ready", decision: where_a_task_stands, given: {sdd_label: "yes", kind: task, status: To Do, plan_approved: "yes", shape: todos, todos_list: "yes"}, expect: phase3}
+  - {name: "adopted parent without #1", decision: where_a_task_stands, given: {sdd_label: "yes", kind: parent, status: To Do, plan_approved: "no"}, expect: phase1}
+  - {name: "interrupted decompose", decision: where_a_task_stands, given: {sdd_label: "yes", kind: parent, status: To Do, plan_approved: "yes", subtasks_approved: "no"}, expect: phase2}
+  - {name: "parent with open subtasks", decision: where_a_task_stands, given: {sdd_label: "yes", kind: parent, status: In Progress, plan_approved: "yes", subtasks_approved: "yes", subtasks_done: "no"}, expect: next_subtask}
+  - {name: "parent In Review with an open fix subtask", decision: where_a_task_stands, given: {sdd_label: "yes", kind: parent, status: In Review, plan_approved: "yes", subtasks_approved: "yes", subtasks_done: "no"}, expect: next_subtask}
+  - {name: "parent ready for 4b", decision: where_a_task_stands, given: {sdd_label: "yes", kind: parent, status: In Progress, plan_approved: "yes", subtasks_approved: "yes", subtasks_done: "yes"}, expect: phase4b}
+  - {name: "parent PASS awaiting #4", decision: where_a_task_stands, given: {sdd_label: "yes", kind: parent, status: In Review, plan_approved: "yes", subtasks_approved: "yes", subtasks_done: "yes", report: PASS, approval: "no"}, expect: cp4}
+  - {name: "subtask before parent #2", decision: where_a_task_stands, given: {sdd_label: "yes", kind: subtask, status: To Do, subtasks_approved: "no"}, expect: phase2_parent}
+  - {name: "needs full plan subtask", decision: where_a_task_stands, given: {sdd_label: "yes", kind: subtask, status: To Do, subtasks_approved: "yes", needs_full_plan: "yes", plan_approved: "no"}, expect: phase1}
+  - {name: "subtask resumed", decision: where_a_task_stands, given: {sdd_label: "yes", kind: subtask, status: In Progress, subtasks_approved: "yes", needs_full_plan: "no"}, expect: phase3}
+  - {name: "HEAD moved after #3", decision: where_a_task_stands, given: {sdd_label: "yes", kind: subtask, status: In Review, subtasks_approved: "yes", needs_full_plan: "no", report: none}, expect: phase4a}
+  - {name: "FAIL then PASS at same HEAD", example: true, decision: where_a_task_stands, given: {sdd_label: "yes", kind: task, status: In Review, plan_approved: "yes", shape: single, report: PASS, approval: "no"}, expect: cp3}
+  - {name: "approved at HEAD", decision: where_a_task_stands, given: {sdd_label: "yes", kind: task, status: In Review, plan_approved: "yes", shape: single, report: PASS, approval: "yes"}, expect: phase5}
+  # before_you_start, adopt_existing, run_kind, required_approval
+  - {name: "pre-SDD task, plan incomplete", decision: before_you_start, given: {sdd_label: "no", status: In Progress, user_says_sdd: "yes", plan_complete: "no"}, expect: adopt_plan}
+  - {name: "unlabelled task in review, plan complete", decision: before_you_start, given: {sdd_label: "no", status: In Review, has_plan: "yes", user_says_sdd: "yes", plan_complete: "yes"}, expect: adopt}
+  - {name: "unlabelled new task", decision: before_you_start, given: {sdd_label: "no", status: To Do, has_plan: "no"}, expect: decision_gate}
+  - {name: "unlabelled task in review, no plan", decision: before_you_start, given: {sdd_label: "no", status: In Review, has_plan: "no"}, expect: outside_sdd}
+  - {name: "fix run after FAIL", example: true, decision: before_you_start, given: {sdd_label: "yes", status: In Progress, latest_report: FAIL}, expect: fix_run}
+  - {name: "fix run from review", decision: run_kind, given: {status: In Progress, latest_report: PASS, pr_changes: "yes"}, expect: fix_run}
+  - {name: "needs full plan without #1", decision: required_approval, given: {kind: subtask, fix_subtask: "no", needs_full_plan: "yes", plan_approved: "no"}, expect: run_plan_first}
+  - {name: "fix subtask without #1", decision: required_approval, given: {kind: subtask, fix_subtask: "yes", plan_approved: "no"}, expect: ask}
+  - {name: "ordinary subtask approved", example: true, decision: required_approval, given: {kind: subtask, fix_subtask: "no", needs_full_plan: "no", subtasks_approved: "yes"}, expect: approved}
+  # loops_and_exits
+  - {name: "parent PR review needs a code change", decision: loops_and_exits, given: {issue: implementation, three_fails: "no", issue_in: parent}, expect: fix_subtasks}
+  - {name: "bug in Done subtask during another", decision: loops_and_exits, given: {issue: implementation, three_fails: "no", issue_in: done_subtask}, expect: note_and_go_on}
+  - {name: "4b finds bug in Done subtask", example: true, decision: loops_and_exits, given: {issue: implementation, three_fails: "no", issue_in: parent}, expect: fix_subtasks}
+  - {name: "third FAIL", decision: loops_and_exits, given: {issue: implementation, three_fails: "yes"}, expect: three_fail_stop}

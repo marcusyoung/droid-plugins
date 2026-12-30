@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SDD workflow at a glance</title>
+<style>
+:root{color-scheme:light;--bg:#f2f6fa;--surface:#fff;--border:#d6e0ea;--border-bright:#818f9e;--text:#0f1a26;--text-dim:#4d6074;--accent:#a34700;--ok:#1c7443;--warn:#776300;--risk:#b0341e;--info:#145f99;--lift:rgb(18 22 20 / .12)}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0d1520;--surface:#132031;--border:#22324a;--border-bright:#596b87;--text:#e3ecf5;--text-dim:#92a6bb;--accent:#ffb547;--ok:#6fd3a0;--warn:#e8d36a;--risk:#ff7b6b;--info:#7cc0f0;--lift:rgb(0 0 0 / .45)}}
+*{box-sizing:border-box}html{font-size:17px}body{margin:0;background:var(--bg);color:var(--text);font-family:'IBM Plex Sans','Segoe UI',sans-serif}main{max-width:1808px;margin:auto;padding:24px}h1{font-size:2.35rem;font-weight:600;letter-spacing:-.03em;line-height:1.2;margin:0 0 16px}figure{margin:0}.stage{overflow:auto}svg{display:block;width:1760px;height:560px;font-family:'IBM Plex Sans','Segoe UI',sans-serif}figcaption{font-size:1rem;color:var(--text-dim);margin-top:8px}.box{fill:var(--surface);stroke:var(--border-bright);stroke-width:1.75;filter:drop-shadow(0 2px 2px var(--lift))}.title{fill:var(--text);font-size:22px;font-weight:600}.sub{fill:var(--text-dim);font-size:17px}.edge{fill:none;stroke:var(--text-dim);stroke-width:1.75;marker-end:url(#arrow)}.stop circle{fill:var(--surface);stroke:var(--accent);stroke-width:2}.stop text{fill:var(--accent);font-size:16px;font-weight:600;text-anchor:middle;dominant-baseline:central}.repeat{fill:none;stroke:var(--border-bright);stroke-width:1.5;stroke-dasharray:7 6}.repeat-label{fill:var(--text-dim);font-size:18px}.loop{fill:none;stroke:var(--risk);stroke-width:2.5;marker-end:url(#red-arrow)}.loop-label{fill:var(--risk);font-size:18px}.secondary .title{fill:var(--text-dim);font-size:19px;font-weight:500}.secondary .sub{font-size:16px}.secondary .box{filter:none;stroke-width:1.25;fill:var(--bg)}.secondary .edge{stroke-width:1.25}.legend{fill:var(--text-dim);font-size:18px}
+</style>
+</head>
+<body><main>
+<h1>SDD workflow at a glance</h1>
+<figure>
+<div class="stage">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1760 560" role="img" aria-label="SDD workflow: task setup, plan, decompose, implement, validate task and integrate. Four approval checkpoints, a validation failure loop, and a secondary feature-validation tail for subtasks.">
+<defs>
+<marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M1 1 9 5 1 9" fill="none" stroke="var(--text-dim)" stroke-width="1.5"/></marker>
+<marker id="red-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M1 1 9 5 1 9" fill="none" stroke="var(--risk)" stroke-width="1.5"/></marker>
+</defs>
+<text class="repeat-label" x="992" y="42">Repeat for each subtask (PR into integration branch)</text>
+<rect class="repeat" x="974" y="60" width="778" height="264" rx="4"/>
+
+<path class="edge" d="M314 156 H382"/>
+<path class="edge" d="M624 156 H692"/>
+<path class="edge" d="M924 156 H992"/>
+<path class="edge" d="M1164 156 H1212"/>
+<path class="edge" d="M1434 156 H1502"/>
+
+<g><rect class="box" x="24" y="100" width="290" height="112" rx="4"/><text class="title" x="42" y="142">0 Task setup</text><text class="sub" x="42" y="176">Backlog task + acceptance criteria</text></g>
+<g><rect class="box" x="384" y="100" width="240" height="112" rx="4"/><text class="title" x="402" y="142">1 Plan</text><text class="sub" x="402" y="176">plan, audit, execution shape</text></g>
+<g><rect class="box" x="694" y="100" width="230" height="112" rx="4"/><text class="title" x="712" y="142">2 Decompose</text><text class="sub" x="712" y="176">subtasks + plan slices</text><text class="sub" x="712" y="242">Skipped for a single task</text><text class="sub" x="712" y="268">#2 for subtasks only</text></g>
+<g><rect class="box" x="994" y="100" width="170" height="112" rx="4"/><text class="title" x="1012" y="142">3 Implement</text><text class="sub" x="1012" y="176">code + proof</text></g>
+<g><rect class="box" x="1214" y="100" width="220" height="112" rx="4"/><text class="title" x="1232" y="142">4a Validate task</text><text class="sub" x="1232" y="176">fresh validator, report</text></g>
+<g><rect class="box" x="1504" y="100" width="232" height="112" rx="4"/><text class="title" x="1522" y="142">5 Integrate</text><text class="sub" x="1522" y="176">reviewed PR, merge, Done</text></g>
+
+<g class="stop" transform="translate(659 156)"><circle r="16"/><text>#1</text></g>
+<g class="stop" transform="translate(959 156)"><circle r="16"/><text>#2</text></g>
+<g class="stop" transform="translate(1469 156)"><circle r="16"/><text>#3</text></g>
+
+<path class="loop" d="M1324 212 V282 H1079 V214"/>
+<text class="loop-label" x="1201" y="270" text-anchor="middle">FAIL: fix and re-validate</text>
+
+<g class="secondary">
+<path class="edge" d="M1620 212 V368 H845 V404"/>
+<path class="edge" d="M960 447 H1008"/>
+<path class="edge" d="M1260 447 H1338"/>
+<g><rect class="box" x="730" y="406" width="230" height="82" rx="4"/><text class="title" x="748" y="453">All subtasks Done</text></g>
+<g><rect class="box" x="1010" y="406" width="250" height="82" rx="4"/><text class="title" x="1028" y="453">4b Validate feature</text></g>
+<g><rect class="box" x="1340" y="406" width="330" height="82" rx="4"/><text class="title" x="1358" y="440">5 Integrate parent</text><text class="sub" x="1358" y="469">integration branch → main</text></g>
+</g>
+<g class="stop" transform="translate(1299 447)"><circle r="16"/><text>#4</text></g>
+<g class="stop" transform="translate(40 536)"><circle r="12"/></g><text class="legend" x="62" y="542">Stop and wait for user approval</text>
+</svg>
+</div>
+<figcaption>Simplified overview; see sdd-flow.html for the full reference.</figcaption>
+</figure>
+</main></body>
+</html>
