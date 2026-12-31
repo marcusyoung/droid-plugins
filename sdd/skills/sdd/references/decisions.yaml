@@ -40,11 +40,11 @@ inputs:
     source: plan
   plan_approved:
     values: ["yes", "no"]
-    how: "a comment line that is exactly `Checkpoint #1 approved` on the task itself; a question or a line with more text doesn't count"
+    how: "a comment line that is exactly `Checkpoint #1 approved` (a trailing full stop is allowed) on the task itself; a question or a line with more text doesn't count"
     source: board
   subtasks_approved:
     values: ["yes", "no"]
-    how: "a comment line that is exactly `Checkpoint #2 approved; branching: <choice>` on the parent (the task itself, if it is a parent)"
+    how: "a comment line that is exactly `Checkpoint #2 approved; branching: <choice>` (a trailing full stop is allowed) on the parent (the task itself, if it is a parent)"
     source: board
   todos_list:
     values: ["yes", "no"]
@@ -68,7 +68,7 @@ inputs:
     source: report
   approval:
     values: ["yes", "no"]
-    how: "a comment line that is exactly `Checkpoint #3 approved at <sha>` (task) or `Checkpoint #4 approved at <sha>` (parent) whose sha is HEAD, added after the task's latest `Revision approved after round N` comment if it has one"
+    how: "a comment line that is exactly `Checkpoint #3 approved at <sha>` (task) or `Checkpoint #4 approved at <sha>` (parent), a trailing full stop allowed, whose sha is HEAD, added after the task's latest `Revision approved after round N` comment if it has one"
     source: git
   latest_report:
     values: [none, PASS, FAIL]

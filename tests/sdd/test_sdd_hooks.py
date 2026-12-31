@@ -6,6 +6,8 @@ folder so no real mcp.json is read), so no real board is touched.
 """
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import os
 import re
@@ -63,6 +65,17 @@ class DoneTargets(unittest.TestCase):
             "backlog task edit TASK-3 --notes 'set -s Done later'": [],
             'echo "backlog task edit TASK-1 -s Done"': [],
             "echo task edit -s Done": [],
+            'backlog task edit TASK-3 --notes ";" -s Done': ["TASK-3"],                # quoted separators
+            "backlog task edit TASK-3 --append-notes '|' --status Done": ["TASK-3"],
+            "backlog task edit TASK-3 \\\n  -s Done": ["TASK-3"],                      # bash continuation
+            "backlog task edit TASK-3 `\r\n  -s Done": ["TASK-3"],                     # PowerShell continuation
+            "cd C:\\work\\\nbacklog task edit TASK-3 -s Done": ["TASK-3"],             # a path ending in \
+            "backlog task edit TASK-3 -s Done 2>&1": ["TASK-3"],                       # redirections
+            "backlog task edit TASK-3 -s Done > out.txt 2> $null": ["TASK-3"],
+            "backlog task edit TASK-3 -s Done *>&1 | Out-Null": ["TASK-3"],
+            "backlog task edit TASK-3 -s Done &> log.txt": ["TASK-3"],
+            "backlog task edit TASK-3 --clear-assignees -s Done": ["TASK-3"],          # later --clear-* options
+            "backlog task edit TASK-3 --clear-modified-files --clear-decisions --status Done": ["TASK-3"],
         }
         for command, want in cases.items():
             with self.subTest(command):
@@ -71,7 +84,7 @@ class DoneTargets(unittest.TestCase):
     def test_cli_board_follows_the_command(self):
         other = self.tmp / "other"
         _, board, repo = self.cli(f'cd "{other}" && backlog task edit TASK-1 -s Done')[0]
-        self.assertEqual((Path(board), Path(repo)), (other.resolve(), other.resolve()))
+        self.assertEqual((Path(board), Path(repo)), (other.resolve(), self.cwd.resolve()))
         _, board, _ = self.cli(f"BACKLOG_CWD={other} backlog task edit TASK-1 -s Done")[0]
         self.assertEqual(Path(board), other.resolve())
         _, board, _ = self.cli(f"$env:BACKLOG_CWD = '{other}'; backlog task edit TASK-1 -s Done")[0]
@@ -88,6 +101,35 @@ class DoneTargets(unittest.TestCase):
                                       "tool_input": {"id": "TASK-1", "status": "Done"}})
         self.assertEqual(Path(got[0][1]), pinned.resolve())
 
+
+class GateBudget(unittest.TestCase):
+    """The Done gate stops at the first denial and shares one time budget across a bulk edit's tasks."""
+
+    def gate(self, outputs, clock):
+        calls = []
+
+        def where(tid, *a, **kw):
+            calls.append((tid, kw.get("timeout")))
+            return outputs[tid]
+        targets = [("TASK-1", "b", "r"), ("TASK-2", "b", "r")]
+        buf = io.StringIO()
+        with unittest.mock.patch.object(sdd_hooks, "done_targets", return_value=targets), \
+                unittest.mock.patch.object(sdd_hooks, "where", side_effect=where), \
+                unittest.mock.patch.object(sdd_hooks, "monotonic", side_effect=clock), \
+                contextlib.redirect_stdout(buf):
+            sdd_hooks.done_gate({})
+        return calls, json.loads(buf.getvalue())
+
+    def test_first_denial_returns_at_once(self):
+        calls, res = self.gate({"TASK-1": "Outcome: Phase 3", "TASK-2": "Outcome: Phase 5"}, [0, 0])
+        self.assertEqual([c[0] for c in calls], ["TASK-1"])
+        self.assertEqual(res["hookSpecificOutput"]["permissionDecision"], "deny")
+
+    def test_lookups_share_one_deadline(self):
+        clock = [0, 10, sdd_hooks.GATE_BUDGET - 1]
+        calls, res = self.gate({"TASK-1": "Outcome: Phase 5", "TASK-2": "Outcome: Phase 3"}, clock)
+        self.assertEqual(calls, [("TASK-1", sdd_hooks.GATE_BUDGET - 10)])
+        self.assertIn("ran out of time before checking TASK-2", res["systemMessage"])
 
 @unittest.skipUnless(shutil.which("backlog") and shutil.which("git"), "needs the backlog CLI and git")
 class Hooks(unittest.TestCase):
@@ -114,8 +156,9 @@ class Hooks(unittest.TestCase):
         cls.init_board(cls.bare, sdd=False)
 
     @classmethod
-    def init_board(cls, board, sdd=True):
-        cls.bl("init", "hooks", "--defaults", "--integration-mode", "none", "--check-branches", "false", board=board)
+    def init_board(cls, board, sdd=True, git=True):
+        cls.bl("init", "hooks", "--defaults", "--integration-mode", "none", "--check-branches", "false",
+               *([] if git else ["--no-git"]), board=board)
         cfg = board / "backlog" / "config.yml"
         assert cfg.exists(), "backlog init didn't write to the temp board"
         if sdd:
@@ -172,6 +215,22 @@ class Hooks(unittest.TestCase):
         self.git("checkout", "-q", "-b", f"task/{tid}")
         self.addCleanup(self.git, "checkout", "-q", "main")
 
+    def test_cd_to_an_external_board_keeps_the_code_repo(self):
+        ext = self.tmp / "external"        # a board with no git metadata, outside the code repository
+        ext.mkdir()
+        self.init_board(ext, git=False)
+        tid = self.create("External", "-l", "sdd", board=ext)
+        self.bl("task", "edit", tid, "--plan", "**Execution shape:** Single task", board=ext)
+        self.bl("task", "edit", tid, "--comment", "Checkpoint #1 approved", board=ext)
+        self.addCleanup(self.git, "push", "-q", "origin", "--delete", f"task/{tid}")
+        self.addCleanup(self.git, "branch", "-q", "-D", f"task/{tid}")
+        self.on_branch(tid)
+        self.git("commit", "-q", "--allow-empty", "-m", "work")
+        self.git("push", "-q", "origin", f"task/{tid}")
+        res = self.done(tid, via=f'cd "{ext}"; backlog task edit {tid} -s Done', board=False)
+        self.assertTrue(self.denied(res), res)
+        self.assertIn("Outcome: Phase 3", res["hookSpecificOutput"]["permissionDecisionReason"])
+
     def test_lifecycle(self):
         tid = self.create("Hooked", "-l", "sdd")
         self.bl("task", "edit", tid, "--plan", "**Execution shape:** Single task")
@@ -192,6 +251,7 @@ class Hooks(unittest.TestCase):
         self.assertTrue(self.denied(res), res)
         self.assertIn("Outcome: Phase 3", res["hookSpecificOutput"]["permissionDecisionReason"])
         self.assertTrue(self.denied(self.done(tid, via="cli")))
+        self.assertTrue(self.denied(self.done(tid, via=f'backlog task edit {tid} --notes ";" -s Done')))
 
         self.bl("task", "edit", tid, "--status", "In Review")
         created = self.bl("doc", "create", f"Validation: {tid} round 1", "-p", "validation", "--plain")

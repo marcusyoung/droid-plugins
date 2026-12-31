@@ -11,11 +11,11 @@ from __future__ import annotations
 import json
 import os
 import re
-import shlex
 import shutil
 import subprocess
 import sys
 from pathlib import Path
+from time import monotonic
 
 ROOT = Path(os.environ.get("DROID_PLUGIN_ROOT") or Path(__file__).resolve().parents[1])
 STATUS = ROOT / "skills" / "sdd" / "scripts" / "sdd_status.py"
@@ -25,12 +25,13 @@ BACKLOG_EXE = re.compile(r"(?:^|[\\/])backlog(?:\.exe|\.cmd|\.ps1)?$", re.I)
 MCP_EDIT = re.compile(r"^(?:mcp__)?(.+?)_{2,3}task_edit$")
 SHELL_SEPARATORS = set(";&|\n")
 CD_COMMANDS = {"cd", "chdir", "pushd", "set-location", "sl"}
-# `backlog task edit` options that take no value (backlog 1.57); every other option takes one.
-NO_VALUE = {"--clear-due-date", "--clear-milestone", "--plain", "--clear-labels", "--clear-ac",
-            "--clear-final-summary", "--clear-deps", "--clear-refs", "--clear-docs", "-h", "--help"}
+# `backlog task edit` options that take no value, besides every --clear-* option (later releases add more of
+# those); every other option takes one.
+NO_VALUE = {"--plain", "-h", "--help"}
 ENV_ASSIGN = re.compile(r"^(?:\$env:)?BACKLOG_CWD=(.*)$", re.I)
 # Outcomes that never need the gate: the task isn't in SDD, or it is already Done.
 LET_THROUGH = ("Phase 5", "Not in SDD yet", "Nothing to do")
+GATE_BUDGET = 50  # seconds for all of a Done gate's lookups; hooks.json gives the hook 60
 
 
 def read_input():
@@ -63,12 +64,13 @@ def default_board(cwd):
     return str(Path(cwd, env).resolve()) if env else str(Path(cwd).resolve())
 
 
-def task_record(tid, board):
+def task_record(tid, board, timeout=20):
     """The task's JSON from the board, or None if it can't be read."""
     exe = shutil.which("backlog")
     if not exe or not Path(board).is_dir():
         return None
-    got = run([exe, "task", "view", tid, "--json"], cwd=board, env=dict(os.environ, BACKLOG_CWD=board))
+    got = run([exe, "task", "view", tid, "--json"], cwd=board, env=dict(os.environ, BACKLOG_CWD=board),
+              timeout=timeout)
     if not got or got[0]:
         return None
     try:
@@ -130,22 +132,67 @@ def is_done(value):
 
 
 def shell_operations(cmd):
-    """The command split into simple operations (lists of words), at ; & | and newlines outside quotes."""
-    lex = shlex.shlex(cmd, posix=True, punctuation_chars=";&|\n")
-    lex.whitespace, lex.whitespace_split, lex.escape = " \t\r", True, ""
-    try:
-        words = list(lex)
-    except ValueError:
-        words = cmd.split()
+    """The command split into simple operations (lists of words) at ; & | and newlines outside quotes.
+
+    Quotes are removed from words, line continuations (a backslash or backtick after a space, then a newline)
+    are joined, and redirections such as `2>&1` or `> file` are dropped along with their targets.
+    """
     ops, cur = [], []
-    for w in words:
-        if w and set(w) <= SHELL_SEPARATORS:
-            if cur:
-                ops.append(cur)
-            cur = []
+    word, quote, skip = None, None, False  # word: list of chars, or None between words
+    i, n = 0, len(cmd)
+
+    def end_word():
+        nonlocal word, skip
+        if word is not None:
+            if skip:
+                skip = False
+            else:
+                cur.append("".join(word))
+        word = None
+
+    def end_op():
+        nonlocal cur
+        end_word()
+        if cur:
+            ops.append(cur)
+        cur = []
+
+    while i < n:
+        c = cmd[i]
+        if quote:
+            if c == quote:
+                quote = None
+            else:
+                word.append(c)
+        elif c in "'\"":
+            quote = c
+            word = [] if word is None else word
+        elif c in "\\`" and word is None and cmd[i + 1:i + 2] in ("\n", "\r") and "\n" in cmd[i + 1:i + 3]:
+            i = cmd.index("\n", i)  # line continuation; a path ending in `\` has no space before it
+        elif c in " \t\r":
+            end_word()
+        elif c in "<>" or (c == "&" and cmd[i + 1:i + 2] == ">"):
+            if word is not None and ("".join(word).isdigit() or word == ["*"]):
+                word = None  # the stream number in 2>&1 or *>
+            end_word()
+            j = i
+            while j < n and cmd[j] in "<>&":
+                j += 1
+            if cmd[j - 1] == "&" and j < n and (cmd[j].isdigit() or cmd[j] == "-"):
+                while j < n and (cmd[j].isdigit() or cmd[j] == "-"):
+                    j += 1
+            else:
+                skip = True
+            i = j
+            continue
+        elif c in SHELL_SEPARATORS:
+            end_op()
         else:
-            cur.append(w)
-    return ops + ([cur] if cur else [])
+            word = [] if word is None else word
+            word.append(c)
+        i += 1
+    end_op()
+    return ops
 
 
 def edit_args(words):
@@ -158,7 +205,7 @@ def edit_args(words):
             break
         if w.startswith("--"):
             name, eq, value = w.partition("=")
-            if name not in NO_VALUE and not eq:
+            if name not in NO_VALUE and not name.startswith("--clear-") and not eq:
                 value = words[i + 1] if i + 1 < len(words) else ""
                 i += 1
             done = done or (name == "--status" and is_done(value))
@@ -175,8 +222,12 @@ def edit_args(words):
 
 
 def cli_targets(cmd, cwd):
-    """[(task ID, board, repo)] for each `backlog task edit` in the command that sets Done."""
+    """[(task ID, board, repo)] for each `backlog task edit` in the command that sets Done.
+
+    A `cd` moves the board the edit changes, not the code repository: that stays the session's folder.
+    """
     here, env_board, found = Path(cwd), None, []
+    repo = str(Path(cwd).resolve())
     for op in shell_operations(cmd):
         op = list(op)
         if len(op) >= 3 and op[1] == "=" and ENV_ASSIGN.match(op[0] + "="):  # $env:BACKLOG_CWD = 'x'
@@ -202,7 +253,7 @@ def cli_targets(cmd, cwd):
         ids, done = edit_args(op[at + 3:])
         if done:
             board = inline or env_board or default_board(here)
-            found += [(tid, board, str(here)) for tid in ids]
+            found += [(tid, board, repo) for tid in ids]
     return found
 
 
@@ -255,25 +306,31 @@ def emit(obj):
 
 
 def done_gate(data):
-    denied, warnings = [], []
+    deadline = monotonic() + GATE_BUDGET
+    denied, warnings = None, []
     for tid, board, repo in done_targets(data):
-        out = where(tid, repo, board, fetch=True, timeout=50)
+        left = deadline - monotonic()
+        if left < 5:
+            warnings.append(f"SDD Done gate ran out of time before checking {tid}, so it let the change through")
+            continue
+        out = where(tid, repo, board, fetch=True, timeout=left)
         first = (out or "").splitlines()[0] if out else ""
         if first.startswith("Not set up for SDD:"):
-            task = task_record(tid, board)
+            task = task_record(tid, board, timeout=max(1, deadline - monotonic()))
             if task is None or in_sdd(task):
                 warnings.append(f"SDD Done gate didn't check {tid}, so it let the change through: {first}")
         elif not first.startswith("Outcome:"):
             warnings.append(f"SDD Done gate couldn't check {tid}, so it let the change through: "
                             f"{first or 'sdd_status.py did not run'}")
         elif not first[len("Outcome:"):].strip().startswith(LET_THROUGH):
-            denied.append(f"{tid} hasn't reached Phase 5 (board {board}). `sdd_status.py where {tid}` says:\n\n{out}")
+            denied = f"{tid} hasn't reached Phase 5 (board {board}). `sdd_status.py where {tid}` says:\n\n{out}"
+            break  # one denial blocks the whole edit, so don't spend the hook's time on the rest
     if denied:
         emit({"hookSpecificOutput": {
             "hookEventName": "PreToolUse",
             "permissionDecision": "deny",
             "permissionDecisionReason": (
-                "SDD Done gate: " + "\n\n".join(denied) + "\n\nFollow that outcome instead. If the user wants "
+                "SDD Done gate: " + denied + "\n\nFollow that outcome instead. If the user wants "
                 "the task closed anyway, ask them to set the status themselves."),
         }})
     elif warnings:
