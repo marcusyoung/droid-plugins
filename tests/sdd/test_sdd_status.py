@@ -346,13 +346,18 @@ class EndToEnd(unittest.TestCase):
         cls.addClassCleanup(shutil.rmtree, cls.tmp, ignore_errors=True)
         cls.decoy = cls.tmp / "decoy"
         cls.repo = cls.tmp / "repo"
+        cls.code = cls.tmp / "code"        # a code repository without a board of its own
         cls.decoy.mkdir()
         cls.repo.mkdir()
+        cls.code.mkdir()
         cls.git("init", "-q", "-b", "main", cwd=cls.tmp / "origin.git", bare=True)
         cls.git("init", "-q", "-b", "main")
         cls.git("remote", "add", "origin", str(cls.tmp / "origin.git"))
         cls.git("commit", "-q", "--allow-empty", "-m", "init")
         cls.git("push", "-q", "origin", "main")
+        cls.git("init", "-q", "-b", "main", cwd=cls.code)
+        cls.git("remote", "add", "origin", str(cls.tmp / "origin.git"), cwd=cls.code)
+        cls.git("commit", "-q", "--allow-empty", "-m", "init", cwd=cls.code)
         cls.bl("init", "e2e", "--defaults", "--integration-mode", "none", "--check-branches", "false")
         cfg = cls.repo / "backlog" / "config.yml"
         assert cfg.exists(), "backlog init didn't write to the temp board; stopping before anything else"
@@ -387,12 +392,12 @@ class EndToEnd(unittest.TestCase):
         out = self.bl("task", "create", *args, "--plain")
         return "TASK-" + re.search(r"task-(\d+(?:\.\d+)?) - ", out).group(1)
 
-    def run_status(self, *args, backlog_cwd="decoy", board="repo"):
+    def run_status(self, *args, backlog_cwd="decoy", board="repo", repo="repo"):
         env = {k: v for k, v in os.environ.items() if k != "BACKLOG_CWD"}
         if backlog_cwd:
             env["BACKLOG_CWD"] = str(getattr(self, backlog_cwd))
         extra = ["--board", str(getattr(self, board, self.tmp / board))] if board else []
-        p = subprocess.run([sys.executable, str(HERE / "sdd_status.py"), *args, "--repo", str(self.repo), *extra],
+        p = subprocess.run([sys.executable, str(HERE / "sdd_status.py"), *args, "--repo", str(getattr(self, repo)), *extra],
                            env=env, capture_output=True, text=True, encoding="utf-8")
         self.assertFalse(any(self.decoy.iterdir()))
         if p.returncode in (0, 1, 3, 4):
@@ -404,18 +409,21 @@ class EndToEnd(unittest.TestCase):
         mo = re.search(r"^Outcome: (.*)$", out, re.M)
         return mo.group(1) if mo else out
 
-    def test_board_comes_from_board_then_backlog_cwd_then_repo(self):
+    def test_board_comes_from_board_then_own_board_then_backlog_cwd_then_repo(self):
         tid = self.create("Board choice", "-l", "sdd")
         code, out = self.run_status("where", tid)
         self.assertEqual(code, 0, out)
         self.assertIn("(from --board)", out)
-        code, out = self.run_status("where", tid, backlog_cwd="repo", board=None)
+        code, out = self.run_status("where", tid, board=None)  # the repository's own board beats BACKLOG_CWD
+        self.assertEqual(code, 0, out)
+        self.assertIn("(from --repo, which has its own board)", out)
+        code, out = self.run_status("where", tid, backlog_cwd="repo", board=None, repo="code")
         self.assertEqual(code, 0, out)
         self.assertIn("(from BACKLOG_CWD)", out)
-        code, out = self.run_status("where", tid, backlog_cwd=None, board=None)
-        self.assertEqual(code, 0, out)
-        self.assertIn("(from --repo)", out)
-        code, out = self.run_status("where", tid, board=None)  # BACKLOG_CWD names a folder with no board
+        code, out = self.run_status("where", tid, backlog_cwd=None, board=None, repo="code")
+        self.assertEqual(code, 1, out)
+        self.assertIn(str(self.code), out)
+        code, out = self.run_status("where", tid, board=None, repo="code")  # BACKLOG_CWD names a folder with no board
         self.assertEqual(code, 1, out)
         self.assertIn(str(self.decoy), out)
         code, out = self.run_status("where", tid, board="missing")  # a board folder that doesn't exist

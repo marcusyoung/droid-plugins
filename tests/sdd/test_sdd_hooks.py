@@ -297,6 +297,17 @@ class Hooks(unittest.TestCase):
         self.assertIsNone(self.done(tid, via="cli"))
         self.assertIn("Outcome: Phase 5", self.hook("session-start", source="compact"))
 
+    def test_session_hooks_use_the_repos_own_board(self):
+        tid = self.create("Own board", "-l", "sdd")
+        self.bl("task", "edit", tid, "--plan", "**Execution shape:** Single task")
+        self.bl("task", "edit", tid, "--comment", "Checkpoint #1 approved")
+        self.on_branch(tid)
+        elsewhere = self.tmp / "elsewhere"  # BACKLOG_CWD names a folder with no board
+        ctx = self.hook("session-start", board=elsewhere)
+        self.assertIn(f"branch `task/{tid}`", ctx)
+        self.assertIn("Outcome:", ctx)
+        self.assertIn(tid, self.hook("pre-compact", board=elsewhere))
+
     def test_bulk_edit_checks_every_task(self):
         plain = self.create("Plain neighbour")
         sdd = self.create("SDD neighbour", "-l", "sdd")

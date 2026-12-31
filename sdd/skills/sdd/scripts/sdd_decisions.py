@@ -338,8 +338,9 @@ def script_text(m, data, name, first):
         return (f"Run `sdd_status.py {cmd} TASK-XXX` as in {first} and act on the first line of its output in the "
                 f"same way. If it can't route, answer these questions the same way and state your path, such as `{ex}`.")
     # Act on the printed label, not the exit code: some agent shells report every non-zero exit as 1.
-    return (f"From the code repository, run `python \"{SDD_DIR}/scripts/sdd_status.py\" {cmd} TASK-XXX`; add "
-            "`--board <folder>` if the board is in another repository and `BACKLOG_CWD` doesn't point at it. Act on the "
+    return (f"From the code repository, run `python \"{SDD_DIR}/scripts/sdd_status.py\" {cmd} TASK-XXX`. It uses the "
+            "repository's own board if it has a `backlog/` folder, otherwise `BACKLOG_CWD`; add `--board <folder>` if "
+            "the task is on another board. Act on the "
             "first line of its output, not the exit code. `Outcome:` do what it says. `Needs an answer:` get the "
             "answer it asks for and rerun with the `--answer` it shows. `Not set up for SDD:` ask the user to add "
             "what it names to the board and restart the session. `Can't route:`, or the script can't run: answer the "
