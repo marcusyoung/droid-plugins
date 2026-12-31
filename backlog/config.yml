@@ -1,7 +1,7 @@
 project_name: "droid-plugins"
 default_status: "To Do"
-statuses: ["To Do", "In Progress", "Done"]
-labels: []
+statuses: ["To Do", "In Progress", "In Review", "Done"]
+labels: ["sdd"]
 date_format: yyyy-mm-dd
 max_column_width: 20
 default_editor: "nano"
