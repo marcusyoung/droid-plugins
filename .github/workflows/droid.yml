@@ -15,11 +15,11 @@ on:
 jobs:
   droid:
     if: |
-      (github.event_name == 'issue_comment' && contains(github.event.comment.body, '@droid')) ||
-      (github.event_name == 'pull_request_review_comment' && contains(github.event.comment.body, '@droid')) ||
-      (github.event_name == 'pull_request_review' && contains(github.event.review.body, '@droid')) ||
-      (github.event_name == 'issues' && (contains(github.event.issue.body, '@droid') || contains(github.event.issue.title, '@droid'))) ||
-      (github.event_name == 'pull_request' && (contains(github.event.pull_request.body, '@droid') || contains(github.event.pull_request.title, '@droid')))
+      (github.event_name == 'issue_comment' && contains(github.event.comment.body, '/droid')) ||
+      (github.event_name == 'pull_request_review_comment' && contains(github.event.comment.body, '/droid')) ||
+      (github.event_name == 'pull_request_review' && contains(github.event.review.body, '/droid')) ||
+      (github.event_name == 'issues' && (contains(github.event.issue.body, '/droid') || contains(github.event.issue.title, '/droid'))) ||
+      (github.event_name == 'pull_request' && (contains(github.event.pull_request.body, '/droid') || contains(github.event.pull_request.title, '/droid')))
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
@@ -34,6 +34,7 @@ jobs:
         with:
           fetch-depth: 1
       - name: Run Droid Exec
-        uses: Factory-AI/droid-action@main
+        uses: marcusyoung/droid-action@1dae436fa5bd543b1926a54be42414e8eeb9f7a3
         with:
           factory_api_key: ${{ secrets.FACTORY_API_KEY }}
+          trigger_phrase: "/droid"
