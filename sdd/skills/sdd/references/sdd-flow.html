@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SDD workflow: flow summary</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M8 4v24M8 10h16v14' fill='none' stroke='%23a34700' stroke-width='3'/%3E%3C/svg%3E">
+<style>
+:root{color-scheme:light;--bg:#f2f6fa;--surface:#fff;--border:#d6e0ea;--border-bright:#818f9e;--text:#0f1a26;--text-dim:#4d6074;--accent:#a34700;--ok:#1c7443;--warn:#776300;--risk:#b0341e;--info:#145f99;--lift:rgb(18 22 20 / .12)}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0d1520;--surface:#132031;--border:#22324a;--border-bright:#596b87;--text:#e3ecf5;--text-dim:#92a6bb;--accent:#ffb547;--ok:#6fd3a0;--warn:#e8d36a;--risk:#ff7b6b;--info:#7cc0f0;--lift:rgb(0 0 0 / .45)}}
+*{box-sizing:border-box}html{font-size:17px}body{margin:0;background:var(--bg);color:var(--text);font-family:'IBM Plex Sans','Segoe UI',sans-serif;line-height:1.5}main{max-width:1900px;margin:auto;padding:2rem 1.5rem}h1{font-size:clamp(2.25rem,4vw,4rem);line-height:1.08;letter-spacing:-.03em;margin:0 0 1rem;font-weight:600}p{margin:.5rem 0 1rem;max-width:100ch}a{color:var(--text)}a:focus-visible{outline:3px solid var(--accent);outline-offset:3px}.legend{display:flex;flex-wrap:wrap;gap:.75rem 1.5rem;font:1rem 'IBM Plex Mono',Consolas,monospace;margin:1.5rem 0}.key-stop{border:2px solid var(--text);padding:0 .5rem}.key-record{border:1px dashed var(--info);padding:0 .5rem;color:var(--info)}.key-loop{color:var(--risk)}figure{margin:1.5rem 0;min-width:0}.frame{border:1px solid var(--border);border-radius:4px;overflow:auto;background:var(--surface)}svg{display:block;width:1840px;max-width:none;font:18px 'IBM Plex Sans','Segoe UI',sans-serif}.lane{fill:var(--bg);stroke:var(--border);stroke-width:1}.lanehead{fill:var(--text);font-size:22px;font-weight:600}.section{fill:var(--surface)}.section-title{fill:var(--text);font-size:26px;font-weight:600}.section-sub{fill:var(--text-dim);font-size:18px}.box{fill:var(--surface);stroke:var(--border-bright);stroke-width:1.75;filter:drop-shadow(0 2px 2px var(--lift))}.checkpoint .box{stroke:var(--text);stroke-width:3}.record .box{stroke:var(--info);stroke-dasharray:6 4}.title{fill:var(--text);font-size:21px;font-weight:600}.body{fill:var(--text);font-size:18px}.ref{fill:var(--text-dim);font:16px 'IBM Plex Mono',Consolas,monospace}.edge{fill:none;stroke:var(--text-dim);stroke-width:1.75;marker-end:url(#arrow)}.dataedge{stroke:var(--info);stroke-dasharray:6 4}.loop{stroke:var(--risk);stroke-width:2}.edgeword{fill:var(--text-dim);font:16px 'IBM Plex Mono',Consolas,monospace;paint-order:stroke;stroke:var(--bg);stroke-width:7;stroke-linejoin:round}.loopword{fill:var(--risk)}figcaption,.sources{font-size:1rem;color:var(--text-dim)}figcaption{margin-top:.75rem}.sources{border-top:1px solid var(--border);padding-top:1rem;overflow-wrap:anywhere}.sources p{max-width:110ch}@media print{.frame{overflow:visible}main{max-width:none}.box{filter:none}}
+.body{font-size:17px}.note-title{fill:var(--risk);font-size:19px;font-weight:600}.note{fill:var(--text);font-size:17px}.route-label{fill:var(--text-dim);font-size:17px}.ref{font-size:15px}</style>
+</head>
+<body><main>
+<h1>SDD workflow: flow summary</h1>
+<p>Approve the plan, build the work, validate it independently, then integrate. See <a href="sdd-overview.html">sdd-overview.html</a> for the one-lane overview.</p>
+<div class="legend"><span>Solid → control flow</span><span class="key-stop">Checkpoint: stop for user</span><span class="key-record">Backlog record / dashed write</span><span class="key-loop">Red return → rework</span></div>
+<p>SessionStart / PreCompact hooks preserve SDD context; the Done gate checks completion.</p>
+<figure><div class="frame"><svg id="workflow" width="1840" height="2580" viewBox="0 0 1840 2580" role="img" aria-label="SDD flow summary in three lanes, with phases, four user checkpoints, Backlog records and bounded rework loops"></svg></div><figcaption>Fig. 1. Each checkpoint waits for the user. Task integration comes before feature validation; the parent then returns to Phase 5.</figcaption></figure>
+<div class="sources">
+<p>Source pointers name the controlling skill and section. Phase skills hold the procedures. The main flow shows subtasks; the route labels show the Single task and Todos alternatives.</p>
+<p>Pushes, PRs and merges each need explicit authorisation. Branching controls which PRs exist. A single task finishes after Phase 5; a parent finishes there after checkpoint #4.</p>
+</div>
+</main>
+<script>
+'use strict';
+const NS='http://www.w3.org/2000/svg',svg=document.getElementById('workflow');
+function el(tag,attrs={},value){const e=document.createElementNS(NS,tag);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,v);if(value!==undefined)e.textContent=value;return e;}
+function text(g,x,y,value,cls){g.append(el('text',{x,y,class:cls},value));}
+const defs=el('defs'),marker=el('marker',{id:'arrow',viewBox:'0 0 10 10',refX:9,refY:5,markerWidth:7,markerHeight:7,orient:'auto-start-reverse'});
+marker.append(el('path',{d:'M0 0 L10 5 L0 10 z',fill:'context-stroke'}));defs.append(marker);svg.append(defs);
+const ground=el('g'),edges=el('g'),nodes=el('g');svg.append(ground,edges,nodes);
+for(const l of [{x:20,w:460,label:'User / routes / exceptions'},{x:510,w:800,label:'SDD session + fresh validator'},{x:1350,w:470,label:'Backlog records'}]){
+ ground.append(el('rect',{x:l.x,y:0,width:l.w,height:2580,class:'lane'}));text(ground,l.x+20,38,l.label,'lanehead');
+}
+const cols={left:{x:40,w:420},main:{x:530,w:760},record:{x:1370,w:430}},N={};
+function box(id,col,y,title,body,ref,kind=''){
+ const {x,w}=cols[col],h=128,g=el('g',{id,class:kind});
+ g.append(el('rect',{x,y,width:w,height:h,rx:4,class:'box'}));
+ text(g,x+18,y+32,title,'title');text(g,x+18,y+66,body,'body');text(g,x+18,y+103,ref,'ref');nodes.append(g);
+ return N[id]={x,y,w,h,cx:x+w/2,cy:y+h/2};
+}
+function path(d,kind=''){edges.append(el('path',{d,class:'edge '+kind}));}
+function down(a,b,label=''){const p=N[a],q=N[b];path(`M${p.cx} ${p.y+p.h} V${q.y}`);if(label)text(edges,p.cx+14,(p.y+p.h+q.y)/2+5,label,'edgeword');}
+function write(a,b){const p=N[a],q=N[b];path(`M${p.x+p.w} ${p.cy} H${q.x}`,'dataedge');}
+function stop(a,b,c){const p=N[a],q=N[b],r=N[c];path(`M${p.cx} ${p.y+p.h} V${q.cy} H${q.x+q.w}`);path(`M${q.cx} ${q.y+q.h} V${r.y-28} H${r.cx} V${r.y}`);text(edges,q.cx+14,r.y-36,'approved','edgeword');}
+function note(x,y,title,lines,ref){text(nodes,x,y,title,'note-title');lines.forEach((v,i)=>text(nodes,x,y+29+i*26,v,'note'));text(nodes,x,y+35+lines.length*26,ref,'ref');}
+
+box('routing','left',80,'Where does the task stand?','/sdd or sdd_status.py; else hand-route.','sdd · Where a task stands');
+box('gate','main',80,'Decision gate · Enter SDD?','Small changes go direct; an existing SDD choice still stands.','sdd · Decision gate');
+box('setup','main',280,'Phase 0 · Set up the task','Clarify the outcome if no task exists.','sdd · Phase 0');
+box('task-record','record',280,'Task + acceptance criteria','Includes the sdd label and Non-goals.','sdd · Phase 0','record');
+box('plan','main',480,'Phase 1 · Plan','Research the approach and choose the execution shape.','sdd-plan · Workflow; Execution shape');
+box('plan-record','record',480,'Plan','Gateboard + shape + Task Manifest.','sdd-plan · Plan audit; Task Manifest','record');
+box('cp1','left',680,'STOP #1 · Plan','Approve plan, gateboard and shape.','sdd · Checkpoints','checkpoint');
+box('approval-record','record',680,'Checkpoint comments','Record each checkpoint approval.','sdd · Checkpoints','record');
+box('decompose','main',880,'Phase 2 · Decompose','Prepare the approved subtasks or Todos.','sdd-decompose · Workflow; Todos shape');
+box('breakdown-record','record',880,'Subtasks or Todos','Subtasks follow #2; Todos need no #2.','sdd-decompose · Workflow; Todos shape','record');
+box('cp2','left',1080,'STOP #2 · Subtasks','Approve drafts, slices and branching.','sdd-decompose · Workflow (subtasks)','checkpoint');
+box('implement','main',1280,'Phase 3 · Implement','Build, check and commit the approved work.','sdd-implement · Workflow');
+box('proof-record','record',1280,'Proof document + In Review','Evidence for the committed work.','sdd-implement · Proof document','record');
+box('validate','main',1480,'Phase 4a · Validate the task','A fresh validator checks the work, without fixing it.','sdd-validate · Modes (task)');
+box('validation-record','record',1480,'Validation report','Task or parent: evidence + PASS / FAIL.','sdd-validate · Validator subagent','record');
+box('cp3','left',1680,'STOP #3 · Task PASS at HEAD','Approve the summary and PASS report.','sdd · Checkpoints','checkpoint');
+box('integrate','main',1880,'Phase 5 · Integrate','Follow the approved branching and authorised review route.','sdd · Phase 5: integrate');
+box('done-record','record',1880,'finalSummary + Done','Complete the task, or the whole parent.','sdd · Phase 5: integrate','record');
+box('feature','main',2180,'Phase 4b · Validate the feature','All children Done: a fresh validator checks the combined work.','sdd-validate · Modes (feature)');
+box('cp4','left',2380,'STOP #4 · Parent PASS at HEAD','Approve the parent’s PASS report.','sdd · Checkpoints','checkpoint');
+
+path('M460 144 H530');
+down('gate','setup','SDD; no task yet');down('setup','plan');
+text(nodes,58,255,'Existing task → its current phase.','route-label');
+text(nodes,58,283,'New SDD work → decision gate.','route-label');
+write('setup','task-record');write('plan','plan-record');
+stop('plan','cp1','decompose');
+path('M460 784 H1370','dataedge');
+text(nodes,548,811,'Single task → Phase 3   ·   Todos → Phase 2, then Phase 3 (no #2)','route-label');
+stop('decompose','cp2','implement');write('decompose','breakdown-record');
+text(nodes,548,1216,'Subtasks: dependencies Done first; “Needs full plan” → Phase 1 + #1.','route-label');
+down('implement','validate');write('implement','proof-record');write('validate','validation-record');
+stop('validate','cp3','integrate');
+text(edges,924,1655,'PASS','edgeword');
+write('integrate','done-record');
+down('integrate','feature','all children Done → parent 4b');
+text(nodes,548,2060,'More children → next eligible child.','route-label');
+text(nodes,548,2090,'Single task → finished.','route-label');
+text(nodes,548,2120,'Parent after #4 → finished in Phase 5.','route-label');
+path('M910 2308 V2444 H460');
+path('M250 2508 V2544 H1320 V1944 H1290');text(edges,700,2534,'approved parent → Phase 5','edgeword');
+text(edges,924,2350,'PASS','edgeword');
+path('M1290 2244 H1348 V1544 H1370','dataedge');
+
+path('M530 1544 H506 V1344 H530','loop');
+note(58,1434,'FAIL → fix run → 4a again',['Same task and branch; no checkpoint.','Three FAILs on the same gate and','criterion or file → stop and ask.'],'sdd · Loops and exits');
+path('M530 2244 H490 V1344 H530','loop');
+note(58,2000,'Parent bug → fix subtasks',['User approves fixes; each runs','3 → 4a → #3 → 5, then parent 4b.','Never reopen Done children.'],'sdd-decompose · Fix subtasks');
+note(58,370,'Directional issue → stop',['Approved revision → route again.','Earlier reports and approvals expire.'],'sdd · Loops and exits');
+note(58,910,'Moved HEAD → repeat',['Validate and approve again:','task 4a + #3; parent 4b + #4.'],'sdd · Where a task stands');
+note(58,2255,'Review needs code changes?',['Task → fix run; parent → fix subtasks.'],'sdd · Phase 5: integrate');
+
+const errors=[];
+for(const [id,n] of Object.entries(N))for(const t of document.getElementById(id).querySelectorAll('text')){
+ const b=t.getBBox();if(b.x<n.x+12||b.x+b.width>n.x+n.w-12||b.y<n.y+8||b.y+b.height>n.y+n.h-8)errors.push(id+': text outside box');
+}
+document.body.dataset.boxCount=String(Object.keys(N).length);
+document.body.dataset.diagramErrors=JSON.stringify(errors);
+document.body.dataset.documentHeight=String(document.documentElement.scrollHeight);
+</script>
+</body>
+</html>
