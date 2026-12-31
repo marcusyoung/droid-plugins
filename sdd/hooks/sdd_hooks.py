@@ -25,6 +25,7 @@ BACKLOG_EXE = re.compile(r"(?:^|[\\/])backlog(?:\.exe|\.cmd|\.ps1)?$", re.I)
 MCP_EDIT = re.compile(r"^(?:mcp__)?(.+?)_{2,3}task_edit$")
 SHELL_SEPARATORS = set(";&|\n")
 CD_COMMANDS = {"cd", "chdir", "pushd", "set-location", "sl"}
+POWERSHELL = os.name == "nt"  # the shell Droid's Execute runs commands in
 # `backlog task edit` options that take no value, besides every --clear-* option (later releases add more of
 # those); every other option takes one.
 NO_VALUE = {"--plain", "-h", "--help"}
@@ -131,24 +132,38 @@ def is_done(value):
     return value.strip().strip("'\"").strip().lower() == "done"
 
 
+def split_words(cmd):
+    """Fallback for a command the scanner can't follow: words split on whitespace and separator runs."""
+    ops, cur = [], []
+    for w in re.split(r"[ \t\r]+|([;&|\n]+)", cmd):
+        if w and set(w) <= SHELL_SEPARATORS:
+            ops, cur = ops + ([cur] if cur else []), []
+        elif w:
+            cur.append(w)
+    return ops + ([cur] if cur else [])
+
+
 def shell_operations(cmd):
     """The command split into simple operations (lists of words) at ; & | and newlines outside quotes.
 
-    Quotes are removed from words, line continuations (a backslash or backtick after a space, then a newline)
-    are joined, and redirections such as `2>&1` or `> file` are dropped along with their targets.
+    Follows the shell that runs it: PowerShell on Windows (Droid's Execute), escaping and continuing lines
+    with a backtick; Bash elsewhere, with a backslash. Quotes and escapes are removed from words, a `#`
+    starting a word comments out the rest of its line, and redirections such as `2>&1` or `> file` are
+    dropped along with their targets. A command with an unclosed quote is split on whitespace instead.
     """
+    esc = "`" if POWERSHELL else "\\"
     ops, cur = [], []
-    word, quote, skip = None, None, False  # word: list of chars, or None between words
+    word, quoted, quote, skip = None, False, None, False  # word: list of chars, or None between words
     i, n = 0, len(cmd)
 
     def end_word():
-        nonlocal word, skip
+        nonlocal word, quoted, skip
         if word is not None:
             if skip:
                 skip = False
             else:
                 cur.append("".join(word))
-        word = None
+        word, quoted = None, False
 
     def end_op():
         nonlocal cur
@@ -158,22 +173,41 @@ def shell_operations(cmd):
         cur = []
 
     while i < n:
-        c = cmd[i]
+        c, nxt = cmd[i], cmd[i + 1:i + 2]
         if quote:
-            if c == quote:
+            if POWERSHELL and c == quote and nxt == quote:  # '' or "" inside a PowerShell string
+                word.append(c)
+                i += 1
+            elif c == quote:
                 quote = None
+            elif quote == '"' and c == esc and nxt and (nxt in '"' + esc or (not POWERSHELL and nxt in "$`")):
+                word.append(nxt)
+                i += 1
             else:
                 word.append(c)
+        elif c == esc and nxt:
+            if nxt in "\r\n":
+                i = cmd.find("\n", i)  # line continuation
+                if i < 0:
+                    break
+            else:
+                word = [] if word is None else word
+                word.append(nxt)
+                i += 1
         elif c in "'\"":
-            quote = c
+            quote, quoted = c, True
             word = [] if word is None else word
-        elif c in "\\`" and word is None and cmd[i + 1:i + 2] in ("\n", "\r") and "\n" in cmd[i + 1:i + 3]:
-            i = cmd.index("\n", i)  # line continuation; a path ending in `\` has no space before it
+        elif c == "#" and word is None:
+            i = cmd.find("\n", i)  # a comment, up to the newline that ends the operation
+            if i < 0:
+                break
+            continue
         elif c in " \t\r":
             end_word()
-        elif c in "<>" or (c == "&" and cmd[i + 1:i + 2] == ">"):
-            if word is not None and ("".join(word).isdigit() or word == ["*"]):
-                word = None  # the stream number in 2>&1 or *>
+        elif c in "<>" or (c == "&" and nxt == ">"):
+            # A bare number or * right before < or > picks the stream (2>&1, *>); &> takes none.
+            if c != "&" and word is not None and not quoted and ("".join(word).isdigit() or word == ["*"]):
+                word = None
             end_word()
             j = i
             while j < n and cmd[j] in "<>&":
@@ -191,9 +225,10 @@ def shell_operations(cmd):
             word = [] if word is None else word
             word.append(c)
         i += 1
+    if quote:
+        return split_words(cmd)
     end_op()
     return ops
-
 
 def edit_args(words):
     """(task IDs, sets Done) for the words after `backlog task edit`."""
@@ -224,10 +259,12 @@ def edit_args(words):
 def cli_targets(cmd, cwd):
     """[(task ID, board, repo)] for each `backlog task edit` in the command that sets Done.
 
-    A `cd` moves the board the edit changes, not the code repository: that stays the session's folder.
+    A `cd` moves the board the edit changes. The code repository stays the session's folder when that is a
+    Git checkout (the board may live elsewhere); otherwise it is the folder the command changed to.
     """
     here, env_board, found = Path(cwd), None, []
-    repo = str(Path(cwd).resolve())
+    got = run(["git", "-C", str(cwd), "rev-parse", "--is-inside-work-tree"], timeout=10)
+    session_repo = str(Path(cwd).resolve()) if got and got[0] == 0 else None
     for op in shell_operations(cmd):
         op = list(op)
         if len(op) >= 3 and op[1] == "=" and ENV_ASSIGN.match(op[0] + "="):  # $env:BACKLOG_CWD = 'x'
@@ -253,7 +290,7 @@ def cli_targets(cmd, cwd):
         ids, done = edit_args(op[at + 3:])
         if done:
             board = inline or env_board or default_board(here)
-            found += [(tid, board, repo) for tid in ids]
+            found += [(tid, board, session_repo or str(here.resolve())) for tid in ids]
     return found
 
 

@@ -50,7 +50,7 @@ class DoneTargets(unittest.TestCase):
         self.assertEqual(self.ids("mcp__backlog__task_edit", id="TASK-3", notesAppend=["Done"]), [])
 
     def test_cli_edit(self):
-        cases = {
+        both = {
             "backlog task edit TASK-3 -s Done": ["TASK-3"],
             'backlog task edit 3 --status "Done" --notes x': ["3"],
             "backlog.cmd task edit TASK-3.1 --status=done": ["TASK-3.1"],
@@ -58,7 +58,6 @@ class DoneTargets(unittest.TestCase):
             "backlog task edit -s Done TASK-3": ["TASK-3"],                            # option first
             "backlog task edit --plain -sDone TASK-3": ["TASK-3"],                     # attached value
             'backlog task edit TASK-3 --status " Done "': ["TASK-3"],                  # padded value
-            r"& 'C:\npm\backlog.cmd' task edit TASK-3 -s Done": ["TASK-3"],
             "backlog task edit TASK-1 --notes x; backlog task edit TASK-2 -s Done": ["TASK-2"],
             "backlog task edit TASK-1 --notes x\nbacklog task edit TASK-2 -s Done": ["TASK-2"],
             'backlog task edit TASK-3 -s "In Review"': [],
@@ -67,24 +66,47 @@ class DoneTargets(unittest.TestCase):
             "echo task edit -s Done": [],
             'backlog task edit TASK-3 --notes ";" -s Done': ["TASK-3"],                # quoted separators
             "backlog task edit TASK-3 --append-notes '|' --status Done": ["TASK-3"],
-            "backlog task edit TASK-3 \\\n  -s Done": ["TASK-3"],                      # bash continuation
-            "backlog task edit TASK-3 `\r\n  -s Done": ["TASK-3"],                     # PowerShell continuation
-            "cd C:\\work\\\nbacklog task edit TASK-3 -s Done": ["TASK-3"],             # a path ending in \
-            "backlog task edit TASK-3 -s Done 2>&1": ["TASK-3"],                       # redirections
-            "backlog task edit TASK-3 -s Done > out.txt 2> $null": ["TASK-3"],
-            "backlog task edit TASK-3 -s Done *>&1 | Out-Null": ["TASK-3"],
-            "backlog task edit TASK-3 -s Done &> log.txt": ["TASK-3"],
+            "backlog task edit TASK-3 -s Done > out.txt": ["TASK-3"],                  # redirections
+            "backlog task edit TASK-3 --notes '5'> out.txt -s Done": ["TASK-3"],       # quoted number kept
             "backlog task edit TASK-3 --clear-assignees -s Done": ["TASK-3"],          # later --clear-* options
             "backlog task edit TASK-3 --clear-modified-files --clear-decisions --status Done": ["TASK-3"],
+            "backlog task edit TASK-3 --notes x  # later: -s Done": [],                # comments
+            "# don't forget\nbacklog task edit TASK-3 -s Done": ["TASK-3"],
+            "backlog task edit TASK-3 --notes issue#3 -s Done": ["TASK-3"],
+            'backlog task edit TASK-3 --notes "unclosed -s Done': ["TASK-3"],         # unclosed quote
         }
-        for command, want in cases.items():
-            with self.subTest(command):
-                self.assertEqual([t[0] for t in self.cli(command)], want)
+        bash = {
+            "backlog task edit TASK-3 \\\n  -s Done": ["TASK-3"],                      # continuation
+            "backlog task edit TASK-3 --notes it\\'s -s Done": ["TASK-3"],             # escapes
+            "backlog task edit TASK-3 --notes a\\>b -s Done": ["TASK-3"],
+            'backlog task edit TASK-3 --notes "say \\"hi\\"" -s Done': ["TASK-3"],
+            "backlog task edit TASK-3 -s Done 2>&1": ["TASK-3"],
+            "backlog task edit TASK-3 -s Done &> log.txt": ["TASK-3"],
+            "backlog task edit 7&> log.txt -s Done": ["7"],                            # &> takes no stream
+        }
+        powershell = {
+            "backlog task edit TASK-3 `\r\n  -s Done": ["TASK-3"],                     # continuation
+            "Set-Location \\\nbacklog task edit TASK-3 -s Done": ["TASK-3"],           # \ is the drive root
+            "cd C:\\work\\\nbacklog task edit TASK-3 -s Done": ["TASK-3"],
+            r"& 'C:\npm\backlog.cmd' task edit TASK-3 -s Done": ["TASK-3"],
+            "backlog task edit TASK-3 --notes 'it''s' -s Done": ["TASK-3"],
+            'backlog task edit TASK-3 --notes "say `"hi`"" -s Done': ["TASK-3"],
+            "backlog task edit TASK-3 -s Done 2> $null": ["TASK-3"],
+            "backlog task edit TASK-3 -s Done *>&1 | Out-Null": ["TASK-3"],
+        }
+        for pwsh, extra in ((False, bash), (True, powershell)):
+            with unittest.mock.patch.object(sdd_hooks, "POWERSHELL", pwsh):
+                for command, want in {**both, **extra}.items():
+                    with self.subTest(command, powershell=pwsh):
+                        self.assertEqual([t[0] for t in self.cli(command)], want)
 
     def test_cli_board_follows_the_command(self):
         other = self.tmp / "other"
         _, board, repo = self.cli(f'cd "{other}" && backlog task edit TASK-1 -s Done')[0]
-        self.assertEqual((Path(board), Path(repo)), (other.resolve(), self.cwd.resolve()))
+        self.assertEqual((Path(board), Path(repo)), (other.resolve(), other.resolve()))  # session isn't a checkout
+        subprocess.run(["git", "init", "-q", str(self.cwd)], check=True)
+        _, board, repo = self.cli(f'cd "{other}" && backlog task edit TASK-1 -s Done')[0]
+        self.assertEqual((Path(board), Path(repo)), (other.resolve(), self.cwd.resolve()))  # board elsewhere
         _, board, _ = self.cli(f"BACKLOG_CWD={other} backlog task edit TASK-1 -s Done")[0]
         self.assertEqual(Path(board), other.resolve())
         _, board, _ = self.cli(f"$env:BACKLOG_CWD = '{other}'; backlog task edit TASK-1 -s Done")[0]
