@@ -69,7 +69,7 @@ Spec-Driven Development (SDD) on a [Backlog.md](https://github.com/MrLesk/Backlo
 Requirements:
 
 - Python 3 as `python` on `PATH` (the hooks run in Git Bash on Windows), with PyYAML
-- The Backlog.md CLI (1.57 or later) and the `backlog` MCP server
+- The Backlog.md CLI 1.57.x (tested on 1.57.4) and the `backlog` MCP server. Backlog 2.x removed the MCP server, so the skills don't work with it.
 - git, and `gh` for Phase 5 pull requests
 - For `sdd-plan`: the `codebase-memory-mcp` server and the `codebase-memory-scout`, `codebase-memory` and `codebase-memory-auditor` droids
 - On the board: the status `In Review` and the label `sdd` in `backlog/config.yml`. Restart Droid after changing it so the Backlog MCP server sees them.
