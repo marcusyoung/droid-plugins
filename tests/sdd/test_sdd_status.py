@@ -350,6 +350,8 @@ class EndToEnd(unittest.TestCase):
         cls.decoy.mkdir()
         cls.repo.mkdir()
         cls.code.mkdir()
+        cls.sub = cls.repo / "sub"         # a subfolder of the repository that has the board
+        cls.sub.mkdir()
         cls.git("init", "-q", "-b", "main", cwd=cls.tmp / "origin.git", bare=True)
         cls.git("init", "-q", "-b", "main")
         cls.git("remote", "add", "origin", str(cls.tmp / "origin.git"))
@@ -415,6 +417,9 @@ class EndToEnd(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertIn("(from --board)", out)
         code, out = self.run_status("where", tid, board=None)  # the repository's own board beats BACKLOG_CWD
+        self.assertEqual(code, 0, out)
+        self.assertIn("(from --repo, which has its own board)", out)
+        code, out = self.run_status("where", tid, board=None, repo="sub")  # the board is at the git root
         self.assertEqual(code, 0, out)
         self.assertIn("(from --repo, which has its own board)", out)
         code, out = self.run_status("where", tid, backlog_cwd="repo", board=None, repo="code")

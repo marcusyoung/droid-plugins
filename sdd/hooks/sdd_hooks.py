@@ -78,8 +78,13 @@ def default_board(cwd):
 
 
 def status_board(cwd):
-    """The board sdd_status.py uses when nothing names one: the repository's own board, if it has one."""
-    return str(Path(cwd).resolve()) if Path(cwd, "backlog", "config.yml").is_file() else default_board(cwd)
+    """The board sdd_status.py uses when nothing names one: the repository's own board, in the session folder
+    or at its git root, if it has one."""
+    here = Path(cwd).resolve()
+    got = run(["git", "-C", str(here), "rev-parse", "--show-toplevel"], timeout=10)
+    top = Path(got[1].strip()).resolve() if got and got[0] == 0 and got[1].strip() else here
+    own = next((d for d in (here, top) if (d / "backlog" / "config.yml").is_file()), None)
+    return str(own) if own else default_board(cwd)
 
 
 def task_record(tid, board, timeout=20):

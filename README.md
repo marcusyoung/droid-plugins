@@ -74,7 +74,7 @@ Requirements:
 - For `sdd-plan`: the `codebase-memory-mcp` server and the `codebase-memory-scout`, `codebase-memory` and `codebase-memory-auditor` droids
 - On the board: the status `In Review` and the label `sdd` in `backlog/config.yml`. Restart Droid after changing it so the Backlog MCP server sees them.
 
-The board is found from `--board`, then the code repository's own board (a `backlog/` folder with `config.yml`), then `BACKLOG_CWD`, then the code repository. The SessionStart and PreCompact hooks use the same order. A board in another repository needs `--board` unless `BACKLOG_CWD` points at it.
+`sdd_status.py` finds the board from `--board`, then the code repository's own board (`backlog/config.yml` in that folder or at its git root), then `BACKLOG_CWD`, then the code repository. For a task on another board, pass `--board`; `BACKLOG_CWD` is enough only when the code repository has no board of its own. The SessionStart and PreCompact hooks use the same order but take no `--board`, so in a repository with its own board they always read that board.
 
 Personal skills in `~/.factory/skills` override user-plugin skills with the same name. Remove personal copies of these skills before installing, and any older skills that cover the same ground.
 

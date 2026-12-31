@@ -10,9 +10,9 @@ Commands come from the `script:` names in references/decisions.yaml:
   approval   Required approval (`sdd-implement`)
 
 --repo   the code repository (default: the current folder). Only `git fetch` is run in it.
---board  the folder that holds the board's backlog/ folder (default: --repo if it has its own
-         backlog/config.yml, then BACKLOG_CWD if it is set, otherwise --repo). Every backlog call runs
-         with BACKLOG_CWD set to the folder chosen.
+--board  the folder that holds the board's backlog/ folder (default: the board of --repo, which is
+         backlog/config.yml in that folder or at its git root; then BACKLOG_CWD if it is set; otherwise
+         --repo). Every backlog call runs with BACKLOG_CWD set to the folder chosen.
 --answer an answer to an input that needs judgement, such as user_says_sdd=yes.
 --no-fetch  skip `git fetch` and use the branch heads already known locally (for quick status, such as
          the plugin's hooks; the result says so).
@@ -93,6 +93,17 @@ class NeedAnswer(Exception):
     def __init__(self, name):
         super().__init__(name)
         self.name = name
+
+
+def own_board(folder: Path):
+    """The board in `folder` or at the root of its git repository, or None if neither has one."""
+    try:
+        p = subprocess.run(["git", "-C", str(folder), "rev-parse", "--show-toplevel"], capture_output=True,
+                           text=True, encoding="utf-8", errors="replace")
+        top = Path(p.stdout.strip()).resolve() if p.returncode == 0 and p.stdout.strip() else folder
+    except OSError:
+        top = folder
+    return next((d for d in (folder, top) if (d / "backlog" / "config.yml").is_file()), None)
 
 
 def same_sha(a, b):
@@ -521,8 +532,8 @@ def main(argv=None):
     env_board = os.environ.get("BACKLOG_CWD", "").strip()
     if a.board:
         board_dir, board_from = Path(a.board).resolve(), "--board"
-    elif (repo_dir / "backlog" / "config.yml").is_file():
-        board_dir, board_from = repo_dir, "--repo, which has its own board"
+    elif own := own_board(repo_dir):
+        board_dir, board_from = own, "--repo, which has its own board"
     elif env_board:
         board_dir, board_from = Path(env_board).resolve(), "BACKLOG_CWD"
     else:
