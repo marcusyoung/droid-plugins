@@ -51,7 +51,7 @@ A subtask starts once the subtasks it depends on are `Done`. Independent subtask
 
 <!-- BEGIN GENERATED: decision where_a_task_stands (edit sdd/references/decisions.yaml, then run sdd/scripts/sdd_decisions.py generate) -->
 
-From the code repository, run `python ${DROID_PLUGIN_ROOT}/skills/sdd/scripts/sdd_status.py where TASK-XXX`; add `--board <folder>` if the board is in another repository and `BACKLOG_CWD` doesn't point at it. Act on the first line of its output, not the exit code. `Outcome:` do what it says. `Needs an answer:` get the answer it asks for and rerun with the `--answer` it shows. `Not set up for SDD:` ask the user to add what it names to the board and restart the session. `Can't route:`, or the script can't run: answer the questions below yourself, looking up each input in `${DROID_PLUGIN_ROOT}/skills/sdd/references/inputs.md` only when a question needs it. Start at the top, take the one branch that fits at each level, and state your path, such as `status is In Review → sdd_label is yes → kind is task → plan_approved is yes → shape is single → todos_list is yes → report is PASS → approval is no → Checkpoint #3`. If no branch fits, stop and ask the user.
+From the code repository, run `python "${DROID_PLUGIN_ROOT}/skills/sdd/scripts/sdd_status.py" where TASK-XXX`; add `--board <folder>` if the board is in another repository and `BACKLOG_CWD` doesn't point at it. Act on the first line of its output, not the exit code. `Outcome:` do what it says. `Needs an answer:` get the answer it asks for and rerun with the `--answer` it shows. `Not set up for SDD:` ask the user to add what it names to the board and restart the session. `Can't route:`, or the script can't run: answer the questions below yourself, looking up each input in `${DROID_PLUGIN_ROOT}/skills/sdd/references/inputs.md` only when a question needs it. Start at the top, take the one branch that fits at each level, and state your path, such as `status is In Review → sdd_label is yes → kind is task → plan_approved is yes → shape is single → todos_list is yes → report is PASS → approval is no → Checkpoint #3`. If no branch fits, stop and ask the user.
 
 - status is Done? → Nothing to do; a new problem is a new task
 - status is To Do, In Progress or In Review?
@@ -118,7 +118,7 @@ At each checkpoint, stop and wait for the user, then record the approval with `c
 ## Phase 5: integrate
 
 1. With authorisation, push and open the PR shown in the branching table in `sdd-branching`, and link it with `addReferences`. If the task already references a PR, push to it.
-2. Check the PR with `gh pr view <url>`. Route a review comment that needs a code change as in Loops and exits.
+2. Read the PR's review comments with `gh pr view <url> --comments` and its inline comments with `gh api repos/{owner}/{repo}/pulls/<n>/comments`. Route a review comment that needs a code change as in Loops and exits.
 3. Merge only with authorisation, or confirm with `gh pr view` that the user has merged. Add the comment `Merged as <sha>` for the record.
 4. Tick Definition of Done items left for this phase. Write `finalSummary`: for a task, from its latest `Summary:` note; for the parent, a summary of the whole feature from the subtasks' final summaries and its validation report, after ticking the criteria that report shows as met. Set `Done`.
 

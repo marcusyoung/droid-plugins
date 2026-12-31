@@ -31,6 +31,7 @@ import argparse
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -40,10 +41,43 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from sdd_decisions import Model, load, norm, render_outcome  # noqa: E402
 
 SHA = r"[0-9a-fA-F]{7,40}"
-CP2 = re.compile(r"^Checkpoint #2 approved; branching: (child PRs|one branch|PRs to main)\b", re.M)
-FEATURE_RANGE = re.compile(rf"^Feature range: ({SHA})\.\.({SHA})", re.M)
-REVISION = re.compile(r"^Revision approved after round (\d+)\b", re.M)
+# A marker counts only as a whole line, so a question that quotes one ("Checkpoint #1 approved? Not yet") doesn't.
+END = r"\.?[ \t\r]*$"
+CP1 = re.compile(rf"^Checkpoint #1 approved{END}", re.M)
+CP2 = re.compile(rf"^Checkpoint #2 approved; branching: (child PRs|one branch|PRs to main){END}", re.M)
+FEATURE_RANGE = re.compile(rf"^Feature range: ({SHA})\.\.({SHA}){END}", re.M)
+REVISION = re.compile(rf"^Revision approved after round (\d+){END}", re.M)
 SHAPES = {"single task with todos": "todos", "single task": "single", "subtasks": "subtasks"}
+SHAPE_LINE = re.compile(r"^\*\*Execution shape:\*\*[ \t]*(Single task with Todos|Single task|Subtasks)[ \t\r]*$", re.M | re.I)
+HEADING = re.compile(r"^#{1,6}\s", re.M)
+
+
+def approved_at(n):
+    return re.compile(rf"^Checkpoint #{n} approved at ({SHA}){END}", re.M)
+
+
+def section(text, name):
+    """The text under the heading `name`, up to the next heading; None if there is no such heading."""
+    mo = re.search(rf"^#{{1,6}}[ \t]*{re.escape(name)}[ \t\r]*$", text, re.M | re.I)
+    if not mo:
+        return None
+    rest = text[mo.end():]
+    nxt = HEADING.search(rest)
+    return rest[:nxt.start()] if nxt else rest
+
+
+def table_cells(line):
+    s = line.strip()
+    s = s[1:] if s.startswith("|") else s
+    s = s[:-1] if s.endswith("|") and not s.endswith("\\|") else s
+    return [c.strip() for c in re.split(r"(?<!\\)\|", s)]
+
+
+def shell_quote(arg):
+    if re.fullmatch(r"[\w@%+=:,./\\-]+", arg):
+        return arg
+    # Agents run commands in PowerShell on Windows and a POSIX shell elsewhere.
+    return "'" + arg.replace("'", "''") + "'" if os.name == "nt" else shlex.quote(arg)
 
 
 class Stop(Exception):
@@ -71,13 +105,18 @@ class Board:
         self.exe = shutil.which("backlog")
         if not self.exe:
             raise Stop("the backlog CLI isn't on PATH")
+        if not root.is_dir():
+            raise Stop(f"the board folder {root} doesn't exist")
         self._tasks = {}
         self._docs = {}
 
     def run(self, *args):
         env = dict(os.environ, BACKLOG_CWD=str(self.root))
-        p = subprocess.run([self.exe, *args], cwd=self.root, env=env, capture_output=True,
-                           text=True, encoding="utf-8", errors="replace")
+        try:
+            p = subprocess.run([self.exe, *args], cwd=self.root, env=env, capture_output=True,
+                               text=True, encoding="utf-8", errors="replace")
+        except OSError as e:
+            raise Stop(f"`backlog {' '.join(args)}` couldn't start in {self.root}: {e}") from e
         if p.returncode:
             raise Stop(f"`backlog {' '.join(args)}` failed in {self.root}: {(p.stderr or p.stdout).strip()}")
         return p.stdout
@@ -108,11 +147,16 @@ class Repo:
         self._fetched = False
         if not shutil.which("git"):
             raise Stop("git isn't on PATH")
+        if not root.is_dir():
+            raise Stop(f"the repository folder {root} doesn't exist")
         self.git("rev-parse", "--show-toplevel")
 
     def git(self, *args, ok=(0,)):
-        p = subprocess.run(["git", "-C", str(self.root), *args], capture_output=True, text=True,
-                           encoding="utf-8", errors="replace")
+        try:
+            p = subprocess.run(["git", "-C", str(self.root), *args], capture_output=True, text=True,
+                               encoding="utf-8", errors="replace")
+        except OSError as e:
+            raise Stop(f"`git {' '.join(args)}` couldn't start in {self.root}: {e}") from e
         if p.returncode not in ok:
             raise Stop(f"`git {' '.join(args)}` failed in {self.root}: {p.stderr.strip()}")
         return p
@@ -121,10 +165,11 @@ class Repo:
         if self._fetched:
             return
         self._fetched = True
-        if not self.git("remote").stdout.strip():
-            self.notes.append("The repository has no remote, so local branches were used.")
+        if "origin" not in self.git("remote").stdout.split():
+            self.notes.append("The repository has no `origin` remote, so local branches were used.")
             return
-        self.git("fetch", "--quiet")
+        # Fetch origin by name: the branch heads below are read from origin, whatever the upstream is.
+        self.git("fetch", "--quiet", "origin")
 
     def rev(self, ref):
         p = self.git("rev-parse", "--verify", "--quiet", ref + "^{commit}", ok=(0, 1))
@@ -163,7 +208,8 @@ class Context:
         return self.task["id"]
 
     def kind(self):
-        if self.task.get("subtasks"):
+        # Archived subtasks drop off the parent's list; its checkpoint #2 comment still marks it a parent.
+        if self.task.get("subtasks") or self.last_comment(self.task, CP2):
             return "parent"
         return "subtask" if self.task.get("parentTaskId") else "task"
 
@@ -234,7 +280,9 @@ class Context:
             if not got:
                 continue
             did, text = got
-            mo = re.search(r"Validation: (\S+) round (\d+)", text)
+            # The document's own title (front matter, else its first heading), not a mention in its body.
+            head = re.search(r"^title:[ \t]*(.*)$", text, re.M) or re.search(r"^#[ \t]+(.*)$", text, re.M)
+            mo = re.match(r"['\"]?Validation: (\S+) round (\d+)\b", head.group(1).strip()) if head else None
             if not mo or mo.group(1).upper() != self.id.upper():
                 continue
             rng = re.search(rf"\*\*Range:\*\*\s*({SHA})\.\.({SHA})", text)
@@ -254,19 +302,19 @@ class Context:
 
     def r_kind(self):
         k = self.kind()
-        why = {"parent": f"{len(self.task['subtasks'])} subtask(s)", "subtask": f"parent {self.task.get('parentTaskId')}",
-               "task": "no parent or subtasks"}[k]
+        n = len(self.task.get("subtasks") or [])
+        why = {"parent": f"{n} subtask(s)" if n else "a checkpoint #2 comment (its subtasks are archived)",
+               "subtask": f"parent {self.task.get('parentTaskId')}", "task": "no parent or subtasks"}[k]
         return k, why
 
     def r_shape(self):
-        mo = re.search(r"^\*\*Execution shape:\*\*\s*(Single task with Todos|Single task|Subtasks)\b",
-                       self.plan(self.task), re.M | re.I)
+        mo = SHAPE_LINE.search(self.plan(self.task))
         if not mo:
             return "unstated", f"no `**Execution shape:**` line in {self.id}'s plan"
         return SHAPES[mo.group(1).lower()], f"`**Execution shape:** {mo.group(1)}` in {self.id}'s plan"
 
     def r_plan_approved(self):
-        hit = self.last_comment(self.task, re.compile(r"^Checkpoint #1 approved\b", re.M))
+        hit = self.last_comment(self.task, CP1)
         return ("yes", f"comment {hit[0]} on {self.id}") if hit else ("no", f"no `Checkpoint #1 approved` comment on {self.id}")
 
     def r_subtasks_approved(self):
@@ -276,8 +324,8 @@ class Context:
             "no", f"no checkpoint #2 comment on {o['id']}")
 
     def r_todos_list(self):
-        mo = re.search(r"^#{1,6}\s*Todos\s*$(.*)", self.plan(self.task), re.M | re.S)
-        has = bool(mo and re.search(r"^\s*- \[[ xX]\]", mo.group(1), re.M))
+        body = section(self.plan(self.task), "Todos")
+        has = bool(body and re.search(r"^\s*- \[[ xX]\]", body, re.M))
         return ("yes" if has else "no"), f"{'a' if has else 'no'} `# Todos` checklist in {self.id}'s plan"
 
     def r_needs_full_plan(self):
@@ -289,7 +337,7 @@ class Context:
         return ("yes" if has else "no"), f"{self.id}'s plan {'has' if has else 'has no'} `**Status:** Fix` line"
 
     def r_subtasks_done(self):
-        p = self.task if self.task.get("subtasks") else self.parent
+        p = self.task if self.kind() == "parent" else self.parent
         rows = [(s["id"], self.board.task(s["id"])["status"]) for s in p.get("subtasks") or []]
         open_ = [f"{i} {st}" for i, st in rows if st != "Done"]
         return ("no", "open: " + ", ".join(open_)) if open_ else ("yes", f"all {len(rows)} subtask(s) of {p['id']} Done")
@@ -301,20 +349,31 @@ class Context:
     def r_plan_complete(self):
         t = self.parent if self.kind() == "subtask" else self.task
         plan = self.plan(t)
-        shape = re.search(r"^\*\*Execution shape:\*\*\s*\S", plan, re.M)
-        mo = re.search(r"^#{1,6}\s*Task Manifest\s*$(.*)", plan, re.M | re.S)
-        rows = []
-        if mo:
-            for line in mo.group(1).splitlines():
-                cells = [c.strip() for c in line.strip().strip("|").split("|")] if line.strip().startswith("|") else None
-                if cells and not set("".join(cells)) <= set("-: ") and cells[0] != "#":
-                    rows.append(cells)
-                elif rows and not line.strip().startswith("|"):
-                    break
-        complete = bool(shape and rows and all(r[-1] for r in rows))
-        why = (f"{t['id']}'s plan: shape line {'present' if shape else 'missing'}, "
-               f"{len(rows)} manifest row(s){', each with a Proof' if rows and all(r[-1] for r in rows) else ''}")
+        shape = SHAPE_LINE.search(plan)
+        rows, proofs = self.manifest(plan)
+        complete = bool(shape and rows and proofs == len(rows))
+        why = (f"{t['id']}'s plan: shape line {'recognised' if shape else 'missing or not a known shape'}, "
+               f"{len(rows)} manifest row(s), {proofs} with a Proof")
         return ("yes" if complete else "no"), why
+
+    @staticmethod
+    def manifest(plan):
+        """(rows, rows with a Proof) of the first table under `Task Manifest`; a row needs every column."""
+        body = section(plan, "Task Manifest") or ""
+        block = []
+        for line in body.splitlines():
+            if line.strip().startswith("|"):
+                block.append(line)
+            elif block:
+                break
+        if len(block) < 2 or not set(block[1].strip()) <= set("|-: "):
+            return [], 0
+        header = [c.lower() for c in table_cells(block[0])]
+        if "proof" not in header:
+            return [], 0
+        at = header.index("proof")
+        rows = [table_cells(line) for line in block[2:]]
+        return rows, sum(1 for r in rows if len(r) == len(header) and r[at])
 
     def r_report(self):
         sha, how = self.head()
@@ -329,9 +388,11 @@ class Context:
         return r["overall"], f"{r['doc']} round {r['round']} ends at HEAD {sha[:12]} ({how})"
 
     def r_latest_report(self):
-        reps = self.reports()
+        rev = self.revision()
+        reps = [r for r in self.reports() if not (rev and r["round"] <= rev[1])]
         if not reps:
-            return "none", f"no validation report linked to {self.id}"
+            after = f" after round {rev[1]} (revision approved after round {rev[1]})" if rev else ""
+            return "none", f"no validation report linked to {self.id}{after}"
         r = reps[-1]
         return r["overall"], f"{r['doc']} round {r['round']}"
 
@@ -340,7 +401,7 @@ class Context:
         sha, how = self.head()
         if sha is None:
             return "no", how
-        pat = re.compile(rf"^Checkpoint #{n} approved at ({SHA})", re.M)
+        pat = approved_at(n)
         rev = self.revision()
         for idx, body in self.comments(self.task):
             if rev and (idx or 0) <= (rev[0] or 0):
@@ -372,16 +433,14 @@ class Context:
         return fn()
 
     def next_subtasks(self):
-        rows = []
-        for s in self.task.get("subtasks") or []:
-            t = self.board.task(s["id"])
-            deps_done = all(self.board.task(d)["status"] == "Done" for d in t.get("dependencies") or [])
-            rows.append((t["id"], t["status"], deps_done))
-        active = [f"{i} ({st})" for i, st, _ in rows if st in ("In Progress", "In Review")]
+        subs = [self.board.task(s["id"]) for s in self.task.get("subtasks") or []]
+        active = [f"{t['id']} ({t['status']})" for t in subs if t["status"] in ("In Progress", "In Review")]
         if active:
             return active
-        ready = [f"{i} (To Do, dependencies Done)" for i, st, ok in rows if st == "To Do" and ok]
-        return ready[:1]
+        for t in subs:
+            if t["status"] == "To Do" and all(self.board.task(d)["status"] == "Done" for d in t.get("dependencies") or []):
+                return [f"{t['id']} (To Do, dependencies Done)"]
+        return []
 
 
 class LazyState:
@@ -475,13 +534,14 @@ def main(argv=None):
             repo.notes.append("Not fetched: branch heads are as last fetched and may be behind origin.")
         ctx = Context(board, repo, a.task, answers, m.inputs)
         result, path, state = route(data, a.command, ctx)
+        nxt = ctx.next_subtasks() if result == "next_subtask" else None
     except NeedAnswer as e:
         i = m.inputs[e.name]
         rerun = ["python", Path(sys.argv[0]).as_posix(), *(argv if argv is not None else sys.argv[1:]),
                  "--answer", f"{e.name}=<{'|'.join(m.domain[e.name])}>"]
         print(f"Needs an answer: {e.name} ({' / '.join(m.domain[e.name])})")
         print(f"How: {i['how']}")
-        print("Rerun: " + " ".join(f'"{x}"' if " " in x else x for x in rerun))
+        print("Rerun: " + " ".join(shell_quote(str(x)) for x in rerun))
         return 3
     except NotSetUp as e:
         print(f"Not set up for SDD: {e}.")
@@ -496,8 +556,7 @@ def main(argv=None):
     print(f"Task: {ctx.id}  Board: {board_dir} (from {board_from})  Repo: {repo_dir}")
     if ctx._head and ctx._head[0]:
         print(f"HEAD: {ctx._head[0]} ({ctx._head[1]})")
-    if result == "next_subtask":
-        nxt = ctx.next_subtasks()
+    if nxt is not None:
         print("Next subtask: " + (", ".join(nxt) if nxt else "none ready; ask the user"))
     print("Evidence:")
     for k in state.values:

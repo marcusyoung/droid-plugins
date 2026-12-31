@@ -20,10 +20,11 @@ If the task has the `sdd` label, it is in SDD: load `sdd` too; it holds the chec
 
 Before step 1 of the workflow.
 
-From the code repository, run `python ${DROID_PLUGIN_ROOT}/skills/sdd/scripts/sdd_status.py before TASK-XXX`; add `--board <folder>` if the board is in another repository and `BACKLOG_CWD` doesn't point at it. Act on the first line of its output, not the exit code. `Outcome:` do what it says. `Needs an answer:` get the answer it asks for and rerun with the `--answer` it shows. `Not set up for SDD:` ask the user to add what it names to the board and restart the session. `Can't route:`, or the script can't run: answer the questions below yourself, looking up each input in `${DROID_PLUGIN_ROOT}/skills/sdd/references/inputs.md` only when a question needs it. Start at the top, take the one branch that fits at each level, and state your path, such as `sdd_label is yes → status is In Progress → latest_report is FAIL → Fix run`. If no branch fits, stop and ask the user.
+From the code repository, run `python "${DROID_PLUGIN_ROOT}/skills/sdd/scripts/sdd_status.py" before TASK-XXX`; add `--board <folder>` if the board is in another repository and `BACKLOG_CWD` doesn't point at it. Act on the first line of its output, not the exit code. `Outcome:` do what it says. `Needs an answer:` get the answer it asks for and rerun with the `--answer` it shows. `Not set up for SDD:` ask the user to add what it names to the board and restart the session. `Can't route:`, or the script can't run: answer the questions below yourself, looking up each input in `${DROID_PLUGIN_ROOT}/skills/sdd/references/inputs.md` only when a question needs it. Start at the top, take the one branch that fits at each level, and state your path, such as `sdd_label is yes → status is In Progress → latest_report is FAIL → Fix run`. If no branch fits, stop and ask the user.
 
 - sdd_label is yes? → go to **Run kind**
 - sdd_label is no?
+  - status is Done? → Not a run of `sdd-implement` (see Where a task stands in `sdd`)
   - status is In Progress? → go to **Adopt existing**
   - Otherwise
     - has_plan is yes? → go to **Adopt existing**
@@ -88,22 +89,26 @@ Run these steps every time you work on the task: the first run, a resumed sessio
 
 A stored plan or a status alone is not approval.
 
-Run `sdd_status.py approval TASK-XXX` as in Before you start and act on the first line of its output in the same way. If it can't route, answer these questions the same way and state your path, such as `kind is subtask → fix_subtask is no → needs_full_plan is no → subtasks_approved is yes → Approved`.
+Run `sdd_status.py approval TASK-XXX` as in Before you start and act on the first line of its output in the same way. If it can't route, answer these questions the same way and state your path, such as `kind is subtask → subtasks_approved is yes → fix_subtask is no → needs_full_plan is no → Approved`.
 
 - kind is task?
-  - plan_approved is yes? → Approved; go on
   - plan_approved is no? → Stop and ask the user
+  - plan_approved is yes?
+    - shape is subtasks? → Phase 2 (load `sdd-decompose`)
+    - shape is todos, todos_list is no? → Phase 2 (load `sdd-decompose`)
+    - shape is unstated? → Stop and ask the user
+    - Otherwise → Approved; go on
 - kind is subtask?
-  - fix_subtask is yes?
-    - plan_approved is yes? → Approved; go on
-    - plan_approved is no? → Stop and ask the user
-  - fix_subtask is no?
-    - needs_full_plan is yes?
+  - subtasks_approved is no? → Phase 2 on the parent (load `sdd-decompose`)
+  - subtasks_approved is yes?
+    - fix_subtask is yes?
       - plan_approved is yes? → Approved; go on
-      - plan_approved is no? → Run `sdd-plan` on the subtask first
-    - needs_full_plan is no?
-      - subtasks_approved is yes? → Approved; go on
-      - subtasks_approved is no? → Stop and ask the user
+      - plan_approved is no? → Stop and ask the user
+    - fix_subtask is no?
+      - needs_full_plan is yes?
+        - plan_approved is yes? → Approved; go on
+        - plan_approved is no? → Run `sdd-plan` on the subtask first
+      - needs_full_plan is no? → Approved; go on
 - Otherwise → Not a run of `sdd-implement` (see Where a task stands in `sdd`)
 
 <!-- END GENERATED -->

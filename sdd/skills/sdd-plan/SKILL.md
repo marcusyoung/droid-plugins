@@ -93,9 +93,11 @@ Propose one shape, with reasons, for approval at checkpoint #1. Judge by couplin
 |---|---|
 | Single task | The manifest has one row. |
 | Single task with Todos | The rows are tightly coupled (their in-between states are not useful on their own), the whole change fits one session with room to spare, one review and one validation make sense, and no row needs its own plan. |
-| Subtasks | Any of these: the work is too big for one session; rows can be reviewed or shipped on their own; rows span repositories or boards; a row is risky enough to deserve its own validation; a row's approach is uncertain; rows could usefully run in parallel. |
+| Subtasks | Any of these: the work is too big for one session; rows can be reviewed or shipped on their own; a row is risky enough to deserve its own validation; a row's approach is uncertain; rows could usefully run in parallel. |
 
 When the signals conflict, choose subtasks if one session would come close to its context limit; otherwise choose Todos.
+
+A feature lives on one board and changes one code repository. If rows span repositories or boards, stop and ask the user to split the work into separate tasks.
 
 For a subtask marked `Needs full plan`, the manifest must have one row, so the shape is Single task. If it needs more rows, stop and go back to the user to split it into sibling subtasks; don't create grandchildren.
 

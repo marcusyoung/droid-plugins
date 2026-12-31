@@ -140,9 +140,45 @@ class Model:
 
 # ---------- check ----------
 
-def check(data) -> list[str]:
-    m = Model(data)
+def schema_errors(data) -> list[str]:
+    """Shape errors that would stop the model or the generator from loading the file at all."""
     errors: list[str] = []
+    if not isinstance(data, dict):
+        return ["decisions.yaml must be a mapping"]
+    for key in ("inputs", "outcomes", "decisions"):
+        if not isinstance(data.get(key), dict) or not data[key]:
+            errors.append(f"`{key}` must be a non-empty mapping")
+    if errors:
+        return errors
+    for k, i in data["inputs"].items():
+        if not isinstance(i, dict) or not isinstance(i.get("values"), list) or not i["values"]:
+            errors.append(f"inputs.{k}: `values` must be a non-empty list")
+        elif len({norm(x) for x in i["values"]}) != len(i["values"]):
+            errors.append(f"inputs.{k}: `values` repeats a value")
+        if not isinstance(i, dict) or not isinstance(i.get("how"), str) or not i["how"].strip():
+            errors.append(f"inputs.{k}: `how` must be text")
+    for oid, o in data["outcomes"].items():
+        if not isinstance(o, dict) or not isinstance(o.get("text"), str) or not o["text"].strip():
+            errors.append(f"outcomes.{oid}: `text` must be text")
+    for name, d in data["decisions"].items():
+        if not isinstance(d, dict) or not isinstance(d.get("branches"), list) or not d["branches"]:
+            errors.append(f"decisions.{name}: `branches` must be a non-empty list")
+    for name, lk in (data.get("lookups") or {}).items():
+        if not (isinstance(lk, dict) and isinstance(lk.get("columns"), dict) and isinstance(lk.get("rows"), dict)
+                and all(isinstance(r, dict) for r in lk["rows"].values())):
+            errors.append(f"lookups.{name}: needs `columns` and `rows` mappings, each row a mapping")
+    for sc in data.get("scenarios") or []:
+        if not (isinstance(sc, dict) and {"name", "decision", "given", "expect"} <= set(sc)
+                and isinstance(sc["given"], dict)):
+            errors.append(f"scenario {sc!r}: needs `name`, `decision`, `given` (a mapping) and `expect`")
+    return errors
+
+
+def check(data) -> list[str]:
+    errors = schema_errors(data)
+    if errors:
+        return errors
+    m = Model(data)
 
     def walk(branches, where):
         elses = [i for i, br in enumerate(branches) if "else" in br]
@@ -208,6 +244,11 @@ def check(data) -> list[str]:
         unknown = [k for k in given if k not in m.domain]
         if unknown:
             errors.append(f"scenario '{sc['name']}': unknown inputs {unknown}")
+            continue
+        bad = [f"{k}={v}" for k, v in given.items() if v not in m.domain[k]]
+        if bad or sc["expect"] not in m.outcomes:
+            errors.append(f"scenario '{sc['name']}': values outside their inputs {bad}" if bad else
+                          f"scenario '{sc['name']}': unknown outcome `{sc['expect']}`")
             continue
         results = {m.evaluate(m.decisions[name]["branches"], s)[0] for s in m.states(name, given)}
         if results != {sc["expect"]}:
@@ -297,7 +338,7 @@ def script_text(m, data, name, first):
         return (f"Run `sdd_status.py {cmd} TASK-XXX` as in {first} and act on the first line of its output in the "
                 f"same way. If it can't route, answer these questions the same way and state your path, such as `{ex}`.")
     # Act on the printed label, not the exit code: some agent shells report every non-zero exit as 1.
-    return (f"From the code repository, run `python {SDD_DIR}/scripts/sdd_status.py {cmd} TASK-XXX`; add "
+    return (f"From the code repository, run `python \"{SDD_DIR}/scripts/sdd_status.py\" {cmd} TASK-XXX`; add "
             "`--board <folder>` if the board is in another repository and `BACKLOG_CWD` doesn't point at it. Act on the "
             "first line of its output, not the exit code. `Outcome:` do what it says. `Needs an answer:` get the "
             "answer it asks for and rerun with the `--answer` it shows. `Not set up for SDD:` ask the user to add "
@@ -339,16 +380,26 @@ def render_decision(data, name, skill=None, first=True):
     return "\n".join(out) + "\n"
 
 
+def cell(value):
+    """A markdown table cell; a pipe, even inside inline code, would otherwise end the cell."""
+    return str(value).replace("|", "\\|")
+
+
+def write(path, text):
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        f.write(text)
+
+
 def render_lookup(data, name):
     lk = data["lookups"][name]
     cols = lk["columns"]
     out = []
     if lk.get("intro"):
         out += [lk["intro"], ""]
-    out.append("| " + title(name) + " | " + " | ".join(cols.values()) + " |")
+    out.append("| " + cell(title(name)) + " | " + " | ".join(cell(v) for v in cols.values()) + " |")
     out.append("|" + "---|" * (len(cols) + 1))
     for row, cells in lk["rows"].items():
-        out.append(f"| {row} | " + " | ".join(str(cells.get(c, "")) for c in cols) + " |")
+        out.append(f"| {cell(row)} | " + " | ".join(cell(cells.get(c, "")) for c in cols) + " |")
     return "\n".join(out) + "\n"
 
 
@@ -411,7 +462,7 @@ def main(argv):
             if new != old:
                 stale.append(p)
                 if cmd == "generate":
-                    p.write_text(new, encoding="utf-8", newline="\n")
+                    write(p, new)
             if n:
                 changed = " updated" if new != old and cmd == "generate" else ""
                 print(f"{p.parent.name}/SKILL.md: {n} section(s){changed}")
@@ -420,7 +471,7 @@ def main(argv):
         if new != old:
             stale.append(INPUTS_MD)
             if cmd == "generate":
-                INPUTS_MD.write_text(new, encoding="utf-8", newline="\n")
+                write(INPUTS_MD, new)
                 print("sdd/references/inputs.md updated")
         if cmd == "verify" and stale:
             print("Out of date:", ", ".join(p.relative_to(SKILLS_ROOT).as_posix() for p in stale))

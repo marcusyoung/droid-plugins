@@ -5,6 +5,7 @@ temporary folder and sets BACKLOG_CWD (or --board) for every call, so no real bo
 """
 from __future__ import annotations
 
+import copy
 import io
 import os
 import re
@@ -19,6 +20,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parents[2] / "sdd" / "skills" / "sdd" / "scripts"
 sys.path.insert(0, str(HERE))
 import sdd_status as st  # noqa: E402
+import sdd_decisions as gen  # noqa: E402
 from sdd_decisions import Model, load, norm  # noqa: E402
 
 DATA = load()
@@ -46,7 +48,7 @@ class ScenarioRouting(unittest.TestCase):
     def test_scenarios(self):
         names = {k: d["script"] for k, d in MODEL.decisions.items() if d.get("script")}
         cases = [s for s in DATA["scenarios"] if s["decision"] in names]
-        self.assertEqual(len(cases), 27)
+        self.assertEqual(len(cases), 31)
         for sc in cases:
             with self.subTest(sc["name"]):
                 result, path, _ = st.route(DATA, names[sc["decision"]], FakeCtx(sc["given"]))
@@ -67,6 +69,33 @@ class ScenarioRouting(unittest.TestCase):
         with self.assertRaises(st.NeedAnswer) as cm:
             st.route(DATA, "before", FakeCtx({"sdd_label": "no", "status": "In Progress"}))
         self.assertEqual(cm.exception.name, "user_says_sdd")
+
+
+class Generator(unittest.TestCase):
+    def broken(self, edit):
+        data = copy.deepcopy(DATA)
+        edit(data)
+        return gen.check(data)
+
+    def test_check_rejects_data_generation_cannot_use(self):
+        cases = {
+            "outcome without text": lambda d: d["outcomes"]["done"].pop("text"),
+            "empty input domain": lambda d: d["inputs"]["three_fails"].update(values=[]),
+            "scenario value outside its input": lambda d: d["scenarios"][0]["given"].update(status="Closed"),
+            "lookup row that isn't a mapping": lambda d: d["lookups"]["branching"]["rows"].update(bad="x"),
+        }
+        for name, edit in cases.items():
+            with self.subTest(name):
+                self.assertTrue(self.broken(edit))
+        self.assertEqual(gen.check(copy.deepcopy(DATA)), [])
+
+    def test_rendered_text(self):
+        self.assertIn('`python "${DROID_PLUGIN_ROOT}/skills/sdd/scripts/sdd_status.py" where TASK-XXX`',
+                      gen.render_decision(DATA, "where_a_task_stands", "sdd"))
+        data = copy.deepcopy(DATA)
+        data["lookups"]["branching"]["rows"]["single task"]["push"] = "`a | b`"
+        row = next(line for line in gen.render_lookup(data, "branching").splitlines() if line.startswith("| single task"))
+        self.assertEqual(len(re.findall(r"(?<!\\)\|", row)), len(data["lookups"]["branching"]["columns"]) + 2)
 
 
 def task(tid, **kw):
@@ -204,7 +233,7 @@ class Resolvers(unittest.TestCase):
         t["comments"] = base + [{"index": 9, "body": "Revision approved after round 1"}]
         c = ctx([t], "TASK-5", heads={"task/TASK-5": SHA_A}, docs=docs)
         self.assertEqual((c.r_report()[0], c.r_approval()[0]), ("none", "no"))  # HEAD unchanged, old contract
-        self.assertEqual(c.r_latest_report()[0], "PASS")                          # history still visible
+        self.assertEqual(c.r_latest_report()[0], "none")                          # retired rounds don't count
         docs["doc-2"] = report("TASK-5", 2, SHA_A, "PASS")
         t["documentation"].append("doc-2")
         t["comments"].append({"index": 10, "body": f"Checkpoint #3 approved at {SHA_A}"})
@@ -231,6 +260,67 @@ class Resolvers(unittest.TestCase):
         s3["status"] = "In Review"
         self.assertEqual(ctx([parent, s1, s2, s3], "TASK-1").next_subtasks(), ["TASK-1.3 (In Review)"])
 
+    def test_markers_must_be_whole_lines(self):
+        pending = comments("Checkpoint #1 approved? Not yet",
+                           "Checkpoint #2 approved; branching: one branch? Approval pending",
+                           f"Checkpoint #3 approved at {SHA_A}? Not yet", "Revision approved after round 1? No",
+                           f"Feature range: {'c' * 40}..{SHA_A} (proposed)")
+        t = task("TASK-5", comments=pending, documentation=["doc-1"])
+        c = ctx([t], "TASK-5", heads={"task/TASK-5": SHA_A}, docs={"doc-1": report("TASK-5", 1, SHA_A, "PASS")})
+        self.assertEqual(c.r_plan_approved()[0], "no")
+        self.assertEqual(c.r_approval()[0], "no")
+        self.assertIsNone(c.revision())
+        parent = task("TASK-1", subtasks=[{"id": "TASK-1.1"}], comments=pending)
+        sub = task("TASK-1.1", parentTaskId="TASK-1")
+        self.assertEqual(ctx([parent, sub], "TASK-1.1").r_subtasks_approved()[0], "no")
+        self.assertIsNone(ctx([parent], "TASK-1").last_comment(parent, st.FEATURE_RANGE))
+        done = task("TASK-6", comments=comments("Checkpoint #1 approved.", f"Checkpoint #3 approved at {SHA_A}"),
+                    documentation=["doc-1"])
+        c = ctx([done], "TASK-6", heads={"task/TASK-6": SHA_A}, docs={"doc-1": report("TASK-6", 1, SHA_A, "PASS")})
+        self.assertEqual((c.r_plan_approved()[0], c.r_approval()[0]), ("yes", "yes"))
+
+    def test_parent_with_archived_subtasks(self):
+        parent = task("TASK-1", subtasks=[], implementationPlan=PLAN_OK, status="In Progress",
+                      comments=comments("Checkpoint #1 approved", "Checkpoint #2 approved; branching: child PRs"))
+        c = ctx([parent], "TASK-1")
+        self.assertEqual(c.r_kind()[0], "parent")
+        self.assertEqual(c.r_subtasks_done()[0], "yes")
+        result, _, _ = st.route(DATA, "where", c)
+        self.assertEqual(result, "phase4b")
+
+    def test_report_identity_is_the_title(self):
+        cites = "---\ntitle: Decision on parsing\n---\n\nSee Validation: TASK-5 round 1 for the failure.\n"
+        t = task("TASK-5", documentation=["doc-1", "doc-2"])
+        docs = {"doc-1": report("TASK-5", 1, SHA_A, "FAIL"), "doc-2": cites}
+        self.assertEqual(ctx([t], "TASK-5", docs=docs).r_latest_report()[0], "FAIL")
+
+    def test_plan_sections_are_bounded(self):
+        risks = "\n## Risks\n- [ ] check the importer\n"
+        c = ctx([task("TASK-1", implementationPlan="## Todos\nnothing yet\n" + risks)], "TASK-1")
+        self.assertEqual(c.r_todos_list()[0], "no")
+        cases = {
+            "no Proof cell": PLAN_OK.replace("| `pytest` |", "||"),
+            "empty manifest, later table": "**Execution shape:** Subtasks\n\n## Task Manifest\n\nTBD\n\n## Risks\n\n"
+                                           "| Risk | Proof |\n|---|---|\n| a | b |\n",
+            "unknown shape": PLAN_OK.replace("Subtasks", "Whatever"),
+            "no Proof column": PLAN_OK.replace(" Proof |", " Notes |"),
+        }
+        for name, plan in cases.items():
+            with self.subTest(name):
+                self.assertEqual(ctx([task("TASK-2", implementationPlan=plan)], "TASK-2").r_plan_complete()[0], "no")
+        self.assertEqual(ctx([task("TASK-2", implementationPlan=PLAN_OK)], "TASK-2").r_plan_complete()[0], "yes")
+
+    def test_next_subtask_prefers_active_before_dependencies(self):
+        parent = task("TASK-1", subtasks=[{"id": "TASK-1.1"}, {"id": "TASK-1.2"}])
+        s1 = task("TASK-1.1", parentTaskId="TASK-1", dependencies=["TASK-99"])  # TASK-99 can't be read
+        s2 = task("TASK-1.2", parentTaskId="TASK-1", status="In Progress")
+        self.assertEqual(ctx([parent, s1, s2], "TASK-1").next_subtasks(), ["TASK-1.2 (In Progress)"])
+
+    def test_rerun_arguments_are_quoted(self):
+        self.assertEqual(st.shell_quote("TASK-1"), "TASK-1")
+        quoted = st.shell_quote("C:/a&b/board")
+        self.assertTrue(quoted.startswith("'") and quoted.endswith("'"), quoted)
+
     def test_answers_only_for_judgement(self):
         c = ctx([task("TASK-5")], "TASK-5", answers={"user_says_sdd": "yes"})
         self.assertEqual(c.resolve("user_says_sdd")[0], "yes")
@@ -253,6 +343,7 @@ class EndToEnd(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.tmp = Path(tempfile.mkdtemp(prefix="sdd-status-"))
+        cls.addClassCleanup(shutil.rmtree, cls.tmp, ignore_errors=True)
         cls.decoy = cls.tmp / "decoy"
         cls.repo = cls.tmp / "repo"
         cls.decoy.mkdir()
@@ -272,9 +363,6 @@ class EndToEnd(unittest.TestCase):
         cfg.write_text(text, encoding="utf-8")
         assert not any(cls.decoy.iterdir()), "a backlog call wrote to the decoy folder"
 
-    @classmethod
-    def tearDownClass(cls):
-        shutil.rmtree(cls.tmp, ignore_errors=True)
 
     @classmethod
     def git(cls, *args, cwd=None, bare=False):
@@ -303,7 +391,7 @@ class EndToEnd(unittest.TestCase):
         env = {k: v for k, v in os.environ.items() if k != "BACKLOG_CWD"}
         if backlog_cwd:
             env["BACKLOG_CWD"] = str(getattr(self, backlog_cwd))
-        extra = ["--board", str(getattr(self, board))] if board else []
+        extra = ["--board", str(getattr(self, board, self.tmp / board))] if board else []
         p = subprocess.run([sys.executable, str(HERE / "sdd_status.py"), *args, "--repo", str(self.repo), *extra],
                            env=env, capture_output=True, text=True, encoding="utf-8")
         self.assertFalse(any(self.decoy.iterdir()))
@@ -330,6 +418,31 @@ class EndToEnd(unittest.TestCase):
         code, out = self.run_status("where", tid, board=None)  # BACKLOG_CWD names a folder with no board
         self.assertEqual(code, 1, out)
         self.assertIn(str(self.decoy), out)
+        code, out = self.run_status("where", tid, board="missing")  # a board folder that doesn't exist
+        self.assertEqual(code, 1, out)
+        self.assertIn("doesn't exist", out)
+
+    def test_fetches_origin_whatever_the_upstream(self):
+        tid = self.create("Upstream", "-l", "sdd")
+        self.bl("task", "edit", tid, "--plan", "**Execution shape:** Single task")
+        self.bl("task", "edit", tid, "--comment", "Checkpoint #1 approved", "--status", "In Review")
+        self.git("checkout", "-q", "-b", f"task/{tid}")
+        self.addCleanup(self.git, "checkout", "-q", "main")
+        self.git("commit", "-q", "--allow-empty", "-m", "work")
+        self.git("push", "-q", "origin", f"task/{tid}")
+        upstream = self.tmp / "upstream.git"
+        self.git("clone", "-q", "--bare", str(self.tmp / "origin.git"), str(upstream), cwd=self.tmp)
+        self.git("remote", "add", "upstream", str(upstream))
+        self.addCleanup(self.git, "remote", "remove", "upstream")
+        self.git("fetch", "-q", "upstream")
+        self.git("branch", "-q", "--set-upstream-to", f"upstream/task/{tid}")
+        clone = self.tmp / f"clone-{tid}"
+        self.git("clone", "-q", "-b", f"task/{tid}", str(self.tmp / "origin.git"), str(clone), cwd=self.tmp)
+        self.git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "newer", cwd=clone)
+        newer = self.git("push", "-q", "origin", f"task/{tid}", cwd=clone)
+        code, out = self.run_status("where", tid)
+        self.assertEqual(code, 0, out)
+        self.assertIn(f"HEAD: {newer} (", out)
 
     def test_single_task_lifecycle(self):
         tid = self.create("Single", "-l", "sdd")

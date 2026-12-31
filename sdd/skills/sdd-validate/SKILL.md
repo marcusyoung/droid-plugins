@@ -24,7 +24,7 @@ Validation checks finished work against what was approved. It reports and does n
 
 ## Orchestrating session
 
-1. Feature mode: if the parent is `In Progress` and every subtask is `Done`, set it to `In Review`.
+1. Feature mode: if the parent is `To Do` or `In Progress` and every subtask is `Done`, set it to `In Review`.
 2. Check out what is being validated, with no uncommitted changes outside the board's files. Task mode: the task's branch (see `sdd-branching`). Feature mode: after `git fetch`, the integration branch fast-forwarded to `origin/task/TASK-XXX` or, under "PRs to main", the end commit of the change range agreed with the user. Under "PRs to main", record that range on the parent with `commentsAppend` as `Feature range: <start>..<end>` (full SHAs) before validating.
 3. Start a fresh `worker` subagent with the mode, task ID, repository path, change range and this skill's path. Give it none of your own conclusions, so its judgement stays independent. If no subagent is available, validate in this session and say so in the report.
 4. Spot-check at least one evidence item for each FAIL gate and each HIGH or CRITICAL issue against the repository. Don't redo the whole validation. If a spot-check contradicts the report, say so when you present it.
@@ -55,7 +55,7 @@ A task's Files list is its plan or slice Files and its "Files affected" line or,
 | A Severity | Any CRITICAL or HIGH issue is open. | Same. |
 | B Criteria coverage | Any of the task's acceptance criteria is `Not met` or `Unknown`. | Any of the parent's acceptance criteria is `Not met` or `Unknown` across the combined work. |
 | C Proofs | The task has no proof document, a cited proof can't be found, or a rerun contradicts the recorded result. | A subtask lacks a proof document or a PASS validation report for its latest round, or the required check sequence fails. |
-| D Scope integrity | A changed core source file is outside the task's Files list with no approved deviation in the notes, or the change does Non-goal work. | A changed core source file maps to no subtask, or the combined change does Non-goal work. |
+| D Scope integrity | A changed core source file is outside the task's Files list with no approved deviation in the notes, or the change does Non-goal work. | A changed core source file maps to no subtask, or the combined change does Non-goal work. Under "PRs to main", map files through the subtasks' merged PRs; a file changed in the range only by commits outside those PRs isn't the feature's: list it as unrelated, and don't fail on it. |
 | E Standards | Applicable AGENTS.md rules or required project checks weren't followed, or a required check was skipped without a recorded reason. | Same, for the whole feature range. |
 | F Sanitisation | A proof or the report contains a secret, token, credential or personal data. Give its location without repeating it. | Same. |
 

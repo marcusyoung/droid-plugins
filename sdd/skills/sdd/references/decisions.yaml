@@ -32,7 +32,7 @@ inputs:
     source: board
   kind:
     values: [parent, subtask, task]
-    how: "`task_view`: has subtasks → parent; has a parent → subtask; otherwise task"
+    how: "`task_view`: has subtasks, or a `Checkpoint #2 approved; branching: <choice>` comment (archived subtasks drop off the list) → parent; has a parent → subtask; otherwise task"
     source: board
   shape:
     values: [single, todos, subtasks, unstated]
@@ -40,11 +40,11 @@ inputs:
     source: plan
   plan_approved:
     values: ["yes", "no"]
-    how: "a `Checkpoint #1 approved` comment on the task itself"
+    how: "a comment line that is exactly `Checkpoint #1 approved` on the task itself; a question or a line with more text doesn't count"
     source: board
   subtasks_approved:
     values: ["yes", "no"]
-    how: "a `Checkpoint #2 approved; branching: <choice>` comment on the parent (the task itself, if it is a parent)"
+    how: "a comment line that is exactly `Checkpoint #2 approved; branching: <choice>` on the parent (the task itself, if it is a parent)"
     source: board
   todos_list:
     values: ["yes", "no"]
@@ -60,7 +60,7 @@ inputs:
     source: plan
   subtasks_done:
     values: ["yes", "no"]
-    how: "every subtask of the parent is `Done` (`task_list` by parent; check completed tasks too)"
+    how: "every subtask of the parent is `Done`: `task_view` on the parent lists its subtasks (archived ones drop off the list); `task_view` each one for its status"
     source: board
   report:
     values: [none, PASS, FAIL]
@@ -68,11 +68,11 @@ inputs:
     source: report
   approval:
     values: ["yes", "no"]
-    how: "a `Checkpoint #3 approved at <sha>` (task) or `Checkpoint #4 approved at <sha>` (parent) comment whose sha is HEAD, added after the task's latest `Revision approved after round N` comment if it has one"
+    how: "a comment line that is exactly `Checkpoint #3 approved at <sha>` (task) or `Checkpoint #4 approved at <sha>` (parent) whose sha is HEAD, added after the task's latest `Revision approved after round N` comment if it has one"
     source: git
   latest_report:
     values: [none, PASS, FAIL]
-    how: "the latest validation report linked to the task, whatever its range"
+    how: "the latest validation report linked to the task, whatever its range, skipping rounds up to N if the task has a `Revision approved after round N` comment (use the latest); none if there is no such report"
     source: report
   pr_changes:
     values: ["yes", "no"]
@@ -225,6 +225,8 @@ decisions:
         then: {goto: run_kind}
       - when: {sdd_label: "no"}
         then:
+          - when: {status: Done}
+            then: not_here
           - when: {status: In Progress}
             then: {goto: adopt_existing}
           - else:
@@ -268,26 +270,33 @@ decisions:
     branches:
       - when: {kind: task}
         then:
-          - when: {plan_approved: "yes"}
-            then: approved
-          - else: ask
+          - when: {plan_approved: "no"}
+            then: ask
+          - else:
+              - when: {shape: subtasks}
+                then: phase2
+              - when: {shape: todos, todos_list: "no"}
+                then: phase2
+              - when: {shape: unstated}
+                then: ask
+              - else: approved
       - when: {kind: subtask}
         then:
-          - when: {fix_subtask: "yes"}
-            then:
-              - when: {plan_approved: "yes"}
-                then: approved
-              - else: ask
+          - when: {subtasks_approved: "no"}
+            then: phase2_parent
           - else:
-              - when: {needs_full_plan: "yes"}
+              - when: {fix_subtask: "yes"}
                 then:
                   - when: {plan_approved: "yes"}
                     then: approved
-                  - else: run_plan_first
-              - else:
-                  - when: {subtasks_approved: "yes"}
-                    then: approved
                   - else: ask
+              - else:
+                  - when: {needs_full_plan: "yes"}
+                    then:
+                      - when: {plan_approved: "yes"}
+                        then: approved
+                      - else: run_plan_first
+                  - else: approved
       - else: not_here
 
   loops_and_exits:
@@ -376,8 +385,12 @@ scenarios:
   - {name: "unlabelled task in review, no plan", decision: before_you_start, given: {sdd_label: "no", status: In Review, has_plan: "no"}, expect: outside_sdd}
   - {name: "fix run after FAIL", example: true, decision: before_you_start, given: {sdd_label: "yes", status: In Progress, latest_report: FAIL}, expect: fix_run}
   - {name: "fix run from review", decision: run_kind, given: {status: In Progress, latest_report: PASS, pr_changes: "yes"}, expect: fix_run}
-  - {name: "needs full plan without #1", decision: required_approval, given: {kind: subtask, fix_subtask: "no", needs_full_plan: "yes", plan_approved: "no"}, expect: run_plan_first}
-  - {name: "fix subtask without #1", decision: required_approval, given: {kind: subtask, fix_subtask: "yes", plan_approved: "no"}, expect: ask}
+  - {name: "unlabelled Done task with a plan", decision: before_you_start, given: {sdd_label: "no", status: Done, has_plan: "yes"}, expect: not_here}
+  - {name: "needs full plan without #1", decision: required_approval, given: {kind: subtask, subtasks_approved: "yes", fix_subtask: "no", needs_full_plan: "yes", plan_approved: "no"}, expect: run_plan_first}
+  - {name: "full-plan subtask before the parent's #2", decision: required_approval, given: {kind: subtask, subtasks_approved: "no", needs_full_plan: "yes", plan_approved: "yes"}, expect: phase2_parent}
+  - {name: "fix subtask without #1", decision: required_approval, given: {kind: subtask, subtasks_approved: "yes", fix_subtask: "yes", plan_approved: "no"}, expect: ask}
+  - {name: "approved feature not decomposed yet", decision: required_approval, given: {kind: task, plan_approved: "yes", shape: subtasks}, expect: phase2}
+  - {name: "approved single task", decision: required_approval, given: {kind: task, plan_approved: "yes", shape: single}, expect: approved}
   - {name: "ordinary subtask approved", example: true, decision: required_approval, given: {kind: subtask, fix_subtask: "no", needs_full_plan: "no", subtasks_approved: "yes"}, expect: approved}
   # loops_and_exits
   - {name: "parent PR review needs a code change", decision: loops_and_exits, given: {issue: implementation, three_fails: "no", issue_in: parent}, expect: fix_subtasks}

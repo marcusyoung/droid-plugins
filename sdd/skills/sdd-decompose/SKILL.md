@@ -18,7 +18,7 @@ First check that the task has a `Checkpoint #1 approved` comment; if not, stop a
 - Single task with Todos: follow Todos shape. There is no checkpoint #2.
 - Single task: there is nothing to decompose.
 
-For an issue found in a subtask that is already `Done`, see Fix subtasks. Outside SDD, see the last section.
+For an implementation issue found in a session on the parent, or noted on it from a `Done` subtask, see Fix subtasks. Outside SDD, see the last section.
 
 ## Workflow (subtasks)
 
@@ -104,7 +104,7 @@ Checkpoint #1 already approved the breakdown. Before implementation:
 
 ## Fix subtasks
 
-Use for an implementation issue in a `Done` subtask, found in 4b, in the parent's PR review or during another subtask. Run it on the parent, preferably in its own session. Never reopen a `Done` subtask; each issue becomes a new fix subtask.
+Use for an implementation issue found in a session on the parent (a 4b FAIL or the parent's PR review), wherever its cause, and for an issue in a `Done` subtask that another subtask's session noted on the parent. Run it on the parent, preferably in its own session. Never reopen a `Done` subtask; each issue becomes a new fix subtask.
 
 1. Draft one fix subtask per issue:
    - Title `Fix: {issue}`.

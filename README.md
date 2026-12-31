@@ -61,10 +61,10 @@ Spec-Driven Development (SDD) on a [Backlog.md](https://github.com/MrLesk/Backlo
   - `backlog-task-authoring`: creating tasks, acceptance criteria and board documents.
 - `/sdd [TASK-ID]` reports where a task stands and its next step. Without an ID, it uses the `task/<ID>` branch you're on.
 - Routing: `skills/sdd/scripts/sdd_status.py` works out where a task stands from the board and git. The skills tell the agent how to run it; when it can't route, the agent answers the same questions by hand.
-- SessionStart hook: on a `task/<ID>` branch, adds `sdd_status.py where` output (without `git fetch`) to the context at startup, on resume and after compaction. It is silent on other branches and for tasks outside SDD.
-- PreCompact hook: on a `task/<ID>` branch, tells the compaction summary to keep the task ID, phase, unrecorded approvals, open questions, unfixed findings and uncommitted changes.
-- Done gate (PreToolUse on the Backlog MCP `task_edit` and on `backlog task edit` commands): refuses to set an SDD task to `Done` until `sdd_status.py where` routes it to Phase 5. Tasks without the `sdd` label pass. If you want a task closed anyway, set its status yourself.
-- Every hook lets the action through when it can't decide, for example when the board or script fails. The Done gate then shows you a warning.
+- SessionStart hook: on a `task/<ID>` branch of a task with the `sdd` label, adds `sdd_status.py where` output (without `git fetch`) to the context at startup, on resume and after compaction. It is silent on other branches and for tasks without the label.
+- PreCompact hook: on a `task/<ID>` branch of a task with the `sdd` label, tells the compaction summary to keep the task ID (the subtask's, on a branch shared under `one branch`), phase, unrecorded approvals, open questions, unfixed findings and uncommitted changes.
+- Done gate (PreToolUse on the Backlog MCP `task_edit` and on `backlog task edit` commands): refuses to set an SDD task to `Done` until `sdd_status.py where` routes it to Phase 5. It checks every task an edit sets to `Done`, on the board the edit changes: for the MCP tool, the board the server is pinned to in `mcp.json` (`--cwd` or `BACKLOG_CWD`); for a command, its `BACKLOG_CWD` or folder. Tasks without the `sdd` label pass. If you want a task closed anyway, set its status yourself.
+- Every hook lets the action through when it can't decide, for example when the board or script fails, or the board lacks the SDD status and label. The Done gate then shows you a warning for tasks with the `sdd` label.
 
 Requirements:
 
