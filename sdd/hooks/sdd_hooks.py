@@ -25,7 +25,6 @@ BACKLOG_EXE = re.compile(r"(?:^|[\\/])backlog(?:\.exe|\.cmd|\.ps1)?$", re.I)
 MCP_EDIT = re.compile(r"^(?:mcp__)?(.+?)_{2,3}task_edit$")
 SHELL_SEPARATORS = set(";&|\n")
 CD_COMMANDS = {"cd", "chdir", "pushd", "set-location", "sl"}
-POWERSHELL = os.name == "nt"  # the shell Droid's Execute runs commands in
 # `backlog task edit` options that take no value, besides every --clear-* option (later releases add more of
 # those); every other option takes one.
 NO_VALUE = {"--plain", "-h", "--help"}
@@ -33,6 +32,19 @@ ENV_ASSIGN = re.compile(r"^(?:\$env:)?BACKLOG_CWD=(.*)$", re.I)
 # Outcomes that never need the gate: the task isn't in SDD, or it is already Done.
 LET_THROUGH = ("Phase 5", "Not in SDD yet", "Nothing to do")
 GATE_BUDGET = 50  # seconds for all of a Done gate's lookups; hooks.json gives the hook 60
+
+
+def uses_powershell():
+    """Whether Execute commands are PowerShell: SDD_SHELL (bash or powershell) overrides the platform default."""
+    shell = os.environ.get("SDD_SHELL", "").strip().lower()
+    if shell in ("bash", "sh"):
+        return False
+    if shell in ("powershell", "pwsh"):
+        return True
+    return os.name == "nt"
+
+
+POWERSHELL = uses_powershell()  # the shell Droid's Execute runs commands in
 
 
 def read_input():
@@ -146,8 +158,8 @@ def split_words(cmd):
 def shell_operations(cmd):
     """The command split into simple operations (lists of words) at ; & | and newlines outside quotes.
 
-    Follows the shell that runs it: PowerShell on Windows (Droid's Execute), escaping and continuing lines
-    with a backtick; Bash elsewhere, with a backslash. Quotes and escapes are removed from words, a `#`
+    Follows the shell that runs it (see uses_powershell): PowerShell escapes and continues lines with a
+    backtick; Bash with a backslash. Quotes and escapes are removed from words, a `#`
     starting a word comments out the rest of its line, and redirections such as `2>&1` or `> file` are
     dropped along with their targets. A command with an unclosed quote is split on whitespace instead.
     """

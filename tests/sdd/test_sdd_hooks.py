@@ -100,6 +100,14 @@ class DoneTargets(unittest.TestCase):
                     with self.subTest(command, powershell=pwsh):
                         self.assertEqual([t[0] for t in self.cli(command)], want)
 
+    def test_shell_override(self):
+        for value, want in (("bash", False), ("PowerShell", True), ("pwsh", True), ("sh", False)):
+            with self.subTest(value), unittest.mock.patch.dict(os.environ, {"SDD_SHELL": value}):
+                self.assertEqual(sdd_hooks.uses_powershell(), want)
+        for value in ("", "fish"):
+            with self.subTest(value), unittest.mock.patch.dict(os.environ, {"SDD_SHELL": value}):
+                self.assertEqual(sdd_hooks.uses_powershell(), os.name == "nt")
+
     def test_cli_board_follows_the_command(self):
         other = self.tmp / "other"
         _, board, repo = self.cli(f'cd "{other}" && backlog task edit TASK-1 -s Done')[0]
