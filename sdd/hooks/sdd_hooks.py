@@ -72,9 +72,19 @@ def branch_task(cwd):
 
 
 def default_board(cwd):
-    """The board sdd_status.py and the backlog CLI use when nothing else names one."""
+    """The board the backlog CLI uses when nothing else names one."""
     env = os.environ.get("BACKLOG_CWD", "").strip()
     return str(Path(cwd, env).resolve()) if env else str(Path(cwd).resolve())
+
+
+def status_board(cwd):
+    """The board sdd_status.py uses when nothing names one: the repository's own board, in the session folder
+    or at its git root, if it has one."""
+    here = Path(cwd).resolve()
+    got = run(["git", "-C", str(here), "rev-parse", "--show-toplevel"], timeout=10)
+    top = Path(got[1].strip()).resolve() if got and got[0] == 0 and got[1].strip() else here
+    own = next((d for d in (here, top) if (d / "backlog" / "config.yml").is_file()), None)
+    return str(own) if own else default_board(cwd)
 
 
 def task_record(tid, board, timeout=20):
@@ -108,7 +118,7 @@ def session_start(data):
     branch, tid = branch_task(cwd)
     if not tid:
         return 0
-    board = default_board(cwd)
+    board = status_board(cwd)
     if not in_sdd(task_record(tid, board)):
         return 0
     out = where(tid, cwd, board, fetch=False, timeout=25)
@@ -124,7 +134,7 @@ def pre_compact(data):
     branch, tid = branch_task(cwd)
     if not tid:
         return 0
-    task = task_record(tid, default_board(cwd))
+    task = task_record(tid, status_board(cwd))
     if not in_sdd(task):
         return 0
     shared = (f" `{branch}` is the branch of the parent {tid}; if this session works on one of its subtasks "

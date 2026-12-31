@@ -59,7 +59,7 @@ Spec-Driven Development (SDD) on a [Backlog.md](https://github.com/MrLesk/Backlo
   - `sdd-plan`, `sdd-decompose`, `sdd-implement` and `sdd-validate`: one skill per phase.
   - `sdd-branching`: branches and PRs for each branching choice.
   - `backlog-task-authoring`: creating tasks, acceptance criteria and board documents.
-- `/sdd [TASK-ID]` reports where a task stands and its next step. Without an ID, it uses the `task/<ID>` branch you're on.
+- `/sdd [TASK-ID | description]` starts SDD for the work you describe, or reports where a task stands and its next step. Without arguments, it uses the `task/<ID>` branch you're on.
 - Routing: `skills/sdd/scripts/sdd_status.py` works out where a task stands from the board and git. The skills tell the agent how to run it; when it can't route, the agent answers the same questions by hand.
 - SessionStart hook: on a `task/<ID>` branch of a task with the `sdd` label, adds `sdd_status.py where` output (without `git fetch`) to the context at startup, on resume and after compaction. It is silent on other branches and for tasks without the label.
 - PreCompact hook: on a `task/<ID>` branch of a task with the `sdd` label, tells the compaction summary to keep the task ID (the subtask's, on a branch shared under `one branch`), phase, unrecorded approvals, open questions, unfixed findings and uncommitted changes.
@@ -74,7 +74,7 @@ Requirements:
 - For `sdd-plan`: the `codebase-memory-mcp` server and the `codebase-memory-scout`, `codebase-memory` and `codebase-memory-auditor` droids
 - On the board: the status `In Review` and the label `sdd` in `backlog/config.yml`. Restart Droid after changing it so the Backlog MCP server sees them.
 
-The board is found from `--board`, then `BACKLOG_CWD`, then the code repository. With `BACKLOG_CWD` set globally, other boards need `--board`.
+`sdd_status.py` finds the board from `--board`, then the code repository's own board (`backlog/config.yml` in that folder or at its git root), then `BACKLOG_CWD`, then the code repository. For a task on another board, pass `--board`; `BACKLOG_CWD` is enough only when the code repository has no board of its own. The SessionStart and PreCompact hooks use the same order but take no `--board`, so in a repository with its own board they always read that board.
 
 Personal skills in `~/.factory/skills` override user-plugin skills with the same name. Remove personal copies of these skills before installing, and any older skills that cover the same ground.
 

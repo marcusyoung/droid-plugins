@@ -297,6 +297,37 @@ class Hooks(unittest.TestCase):
         self.assertIsNone(self.done(tid, via="cli"))
         self.assertIn("Outcome: Phase 5", self.hook("session-start", source="compact"))
 
+    def test_session_hooks_use_the_repos_own_board(self):
+        tid = self.create("Own board", "-l", "sdd")
+        self.bl("task", "edit", tid, "--plan", "**Execution shape:** Single task")
+        self.bl("task", "edit", tid, "--comment", "Checkpoint #1 approved")
+        self.on_branch(tid)
+        elsewhere = self.tmp / "elsewhere"  # BACKLOG_CWD names a folder with no board
+        ctx = self.hook("session-start", board=elsewhere)
+        self.assertIn(f"branch `task/{tid}`", ctx)
+        self.assertIn("Outcome:", ctx)
+        self.assertIn(tid, self.hook("pre-compact", board=elsewhere))
+        sub = self.repo / "sub"            # a session started below the repository root
+        sub.mkdir(exist_ok=True)
+        self.assertIn("Outcome:", self.hook("session-start", board=elsewhere, cwd=str(sub)))
+        self.assertIn(tid, self.hook("pre-compact", board=elsewhere, cwd=str(sub)))
+
+    def test_session_hooks_use_backlog_cwd_without_an_own_board(self):
+        ext = self.tmp / "ext-board"       # the board lives outside a code repository that has none
+        ext.mkdir()
+        self.init_board(ext, git=False)
+        tid = self.create("External task", "-l", "sdd", board=ext)
+        self.bl("task", "edit", tid, "--plan", "**Execution shape:** Single task", board=ext)
+        self.bl("task", "edit", tid, "--comment", "Checkpoint #1 approved", board=ext)
+        code = self.tmp / "boardless"
+        code.mkdir()
+        self.git("init", "-q", "-b", f"task/{tid}", cwd=code)
+        self.git("commit", "-q", "--allow-empty", "-m", "init", cwd=code)
+        ctx = self.hook("session-start", board=ext, cwd=str(code))
+        self.assertIn(f"branch `task/{tid}`", ctx)
+        self.assertIn("Outcome:", ctx)
+        self.assertIn(tid, self.hook("pre-compact", board=ext, cwd=str(code)))
+
     def test_bulk_edit_checks_every_task(self):
         plain = self.create("Plain neighbour")
         sdd = self.create("SDD neighbour", "-l", "sdd")
